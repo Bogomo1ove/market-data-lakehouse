@@ -22,3 +22,16 @@ API_BASE_URL = os.getenv(
 # Проверяем наличие API-ключа
 if not API_KEY:
     raise ValueError("API_KEY не найден в файле .env")
+
+# Настройки S3-хранилища
+S3_ENDPOINT_URL = os.getenv(
+    "S3_ENDPOINT_URL",
+    "http://localhost:8333"
+)
+
+S3_ACCESS_KEY = os.getenv("S3_ACCESS_KEY")
+S3_SECRET_KEY = os.getenv("S3_SECRET_KEY")
+
+S3_BUCKET = os.getenv("S3_BUCKET", "market-data")
+
+S3_REGION = os.getenv("S3_REGION", "us-east-1")

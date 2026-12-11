@@ -3,3 +3,4 @@ python-dotenv
 polars
 pyarrow
 pytest
+boto3

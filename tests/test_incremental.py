@@ -1,6 +1,6 @@
 from datetime import date
 from unittest.mock import Mock
-
+from io import BytesIO
 import polars as pl
 
 from app.ingestion import pipeline
@@ -130,12 +130,9 @@ def test_loader_forwards_date_range():
     assert records[0]["symbol"] == "AAPL"
 
 
-def test_pipeline_incremental_no_new_data(
-    monkeypatch,
-    tmp_path
-):
-
+def test_pipeline_incremental_no_new_data(monkeypatch):
     mock_client = Mock()
+    mock_storage = Mock()
 
     monkeypatch.setattr(
         pipeline,
@@ -145,18 +142,30 @@ def test_pipeline_incremental_no_new_data(
 
     monkeypatch.setattr(
         pipeline,
-        "BASE_DIR",
-        tmp_path
+        "S3Storage",
+        Mock(return_value=mock_storage)
     )
 
-    # Имитируем уже сохранённую историю
-    monkeypatch.setattr(
-        pipeline,
-        "get_latest_date",
-        Mock(return_value=date(2026, 11, 10))
-    )
+    # Имитируем существующий Parquet-файл в S3.
+    mock_storage.object_exists.return_value = True
 
-    # API не вернул новых записей
+    existing_df = pl.DataFrame({
+        "symbol": ["AAPL"],
+        "datetime": [date(2026, 11, 10)],
+        "open": [270.0],
+        "high": [275.0],
+        "low": [268.0],
+        "close": [272.0],
+        "volume": [1000],
+    })
+
+    parquet_buffer = BytesIO()
+    existing_df.write_parquet(parquet_buffer)
+    parquet_buffer.seek(0)
+
+    mock_storage.download_object.return_value = parquet_buffer
+
+    # API не вернул новых записей.
     mock_loader = Mock(return_value=[])
 
     monkeypatch.setattr(
@@ -169,9 +178,93 @@ def test_pipeline_incremental_no_new_data(
 
     monkeypatch.setattr(
         pipeline,
-        "write_to_parquet",
+        "write_to_parquet_buffer",
         mock_writer
     )
+
+    pipeline.run_pipeline(
+        symbols=["AAPL"],
+        interval="1day",
+        outputsize=100,
+        end_date=date(2026, 11, 11)
+    )
+
+    # Проверяем правильность окна перекрытия.
+    mock_loader.assert_called_once_with(
+        client=mock_client,
+        symbol="AAPL",
+        interval="1day",
+        outputsize=100,
+        start_date="2026-11-03",
+        end_date="2026-11-11"
+    )
+
+    # Проверяем чтение существующего объекта из S3.
+    mock_storage.object_exists.assert_called_once_with(
+        "processed/AAPL_1day.parquet"
+    )
+
+    mock_storage.download_object.assert_called_once_with(
+        "processed/AAPL_1day.parquet"
+    )
+
+    # Пустые данные не сохраняем.
+    mock_writer.assert_not_called()
+    mock_storage.upload_object.assert_not_called()
+
+    mock_client.close.assert_called_once()
+
+
+def test_pipeline_initial_load(monkeypatch):
+    mock_client = Mock()
+    mock_storage = Mock()
+
+    monkeypatch.setattr(
+        pipeline,
+        "TwelveDataClient",
+        Mock(return_value=mock_client)
+    )
+
+    monkeypatch.setattr(
+        pipeline,
+        "S3Storage",
+        Mock(return_value=mock_storage)
+    )
+
+    # Объекта в S3 ещё нет.
+    mock_storage.object_exists.return_value = False
+
+    mock_loader = Mock(return_value=[])
+
+    monkeypatch.setattr(
+        pipeline,
+        "load_historical_data",
+        mock_loader
+    )
+
+    pipeline.run_pipeline(
+        symbols=["AAPL"],
+        interval="1day",
+        outputsize=100,
+        end_date=date(2026, 11, 11)
+    )
+
+    # При первой загрузке даты не передаются.
+    mock_loader.assert_called_once_with(
+        client=mock_client,
+        symbol="AAPL",
+        interval="1day",
+        outputsize=100
+    )
+
+    mock_storage.object_exists.assert_called_once_with(
+        "processed/AAPL_1day.parquet"
+    )
+
+    # Пустые данные не должны загружаться в S3.
+    mock_storage.upload_object.assert_not_called()
+
+    mock_client.close.assert_called_once()
 
     pipeline.run_pipeline(
         symbols=["AAPL"],
@@ -196,10 +289,7 @@ def test_pipeline_incremental_no_new_data(
     mock_client.close.assert_called_once()
 
 
-def test_pipeline_initial_load(
-    monkeypatch,
-    tmp_path
-):
+def test_pipeline_initial_load(monkeypatch):
 
     mock_client = Mock()
 
@@ -209,17 +299,13 @@ def test_pipeline_initial_load(
         Mock(return_value=mock_client)
     )
 
-    monkeypatch.setattr(
-        pipeline,
-        "BASE_DIR",
-        tmp_path
-    )
+    mock_storage = Mock()
+    mock_storage.object_exists.return_value = False
 
-    # Файл ещё не существует
     monkeypatch.setattr(
         pipeline,
-        "get_latest_date",
-        Mock(return_value=None)
+        "S3Storage",
+        Mock(return_value=mock_storage)
     )
 
     mock_loader = Mock(return_value=[])
@@ -245,4 +331,8 @@ def test_pipeline_initial_load(
         outputsize=100
     )
 
+    # Поскольку API не вернул данные, загрузки в S3 быть не должно
+    mock_storage.upload_object.assert_not_called()
+
+    # HTTP-сессия должна закрыться
     mock_client.close.assert_called_once()

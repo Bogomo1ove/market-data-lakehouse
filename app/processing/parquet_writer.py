@@ -1,7 +1,7 @@
 import logging
 import os
 import tempfile
-
+from io import BytesIO
 from pathlib import Path
 
 import polars as pl
@@ -136,3 +136,90 @@ def write_to_parquet(
         file_path,
         df.height
     )
+
+def write_to_parquet_buffer(
+    records: list[dict],
+    existing_df: pl.DataFrame | None = None,
+) -> BytesIO:
+    """
+    Объединяет новые котировки с существующими данными
+    и возвращает Parquet в буфере оперативной памяти.
+    """
+
+    # 1. Проверяем наличие новых данных
+    if not records:
+        raise ValueError("Нет данных для сохранения")
+
+    # 2. Создаём DataFrame
+    df = pl.from_dicts(records)
+
+    # 3. Проверяем обязательные колонки
+    missing_columns = set(REQUIRED_COLUMNS) - set(df.columns)
+
+    if missing_columns:
+        raise ValueError(
+            f"Отсутствуют обязательные колонки: {missing_columns}"
+        )
+
+    # 4. Приводим данные к единой схеме
+    df = df.select(
+        pl.col("symbol").cast(pl.String),
+        pl.col("datetime").str.to_date(
+            "%Y-%m-%d",
+            strict=True
+        ),
+        pl.col("open").cast(pl.Float64, strict=True),
+        pl.col("high").cast(pl.Float64, strict=True),
+        pl.col("low").cast(pl.Float64, strict=True),
+        pl.col("close").cast(pl.Float64, strict=True),
+        pl.col("volume").cast(pl.Int64, strict=True),
+    )
+
+    # 5. Проверяем ключевые поля
+    if df["symbol"].null_count() or df["datetime"].null_count():
+        raise ValueError(
+            "Поля symbol и datetime не могут содержать NULL"
+        )
+
+    # 6. Объединяем с существующими данными
+    if existing_df is not None:
+
+        if existing_df.schema != df.schema:
+            raise ValueError(
+                "Схема существующего Parquet "
+                "не совпадает со схемой новых данных"
+            )
+
+        df = pl.concat(
+            [existing_df, df],
+            how="vertical"
+        )
+
+    # 7. Удаляем дубликаты
+    df = df.unique(
+        subset=["symbol", "datetime"],
+        keep="last",
+        maintain_order=True
+    )
+
+    # 8. Сортируем записи
+    df = df.sort(
+        ["symbol", "datetime"]
+    )
+
+    # 9. Записываем Parquet в оперативную память
+    buffer = BytesIO()
+
+    df.write_parquet(
+        buffer,
+        compression="zstd"
+    )
+
+    buffer.seek(0)
+
+    logger.info(
+        "Parquet подготовлен в памяти: total_rows=%s",
+        df.height
+    )
+
+    return buffer

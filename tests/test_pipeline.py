@@ -1,3 +1,4 @@
+from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
@@ -6,9 +7,10 @@ import requests
 from app.ingestion import pipeline
 
 
-def test_pipeline_partial_failure(monkeypatch, tmp_path):
+def test_pipeline_partial_failure(monkeypatch):
 
     mock_client = Mock()
+    mock_storage = Mock()
 
     monkeypatch.setattr(
         pipeline,
@@ -18,9 +20,12 @@ def test_pipeline_partial_failure(monkeypatch, tmp_path):
 
     monkeypatch.setattr(
         pipeline,
-        "BASE_DIR",
-        tmp_path
+        "S3Storage",
+        Mock(return_value=mock_storage)
     )
+
+    # Ни одного объекта для этих инструментов пока нет.
+    mock_storage.object_exists.return_value = False
 
     def mock_load_data(client, symbol, interval, outputsize):
 
@@ -31,7 +36,11 @@ def test_pipeline_partial_failure(monkeypatch, tmp_path):
             {
                 "symbol": symbol,
                 "datetime": "2026-10-30",
-                "close": "272.00"
+                "open": "270",
+                "high": "275",
+                "low": "268",
+                "close": "272",
+                "volume": "1000"
             }
         ]
 
@@ -41,11 +50,11 @@ def test_pipeline_partial_failure(monkeypatch, tmp_path):
         mock_load_data
     )
 
-    mock_writer = Mock()
+    mock_writer = Mock(return_value=BytesIO())
 
     monkeypatch.setattr(
         pipeline,
-        "write_to_parquet",
+        "write_to_parquet_buffer",
         mock_writer
     )
 
@@ -59,18 +68,23 @@ def test_pipeline_partial_failure(monkeypatch, tmp_path):
             outputsize=100
         )
 
+    # AAPL и NVDA успешно обработаны.
+    # MSFT завершился ошибкой.
     assert mock_writer.call_count == 2
 
-    saved_files = [
-        call.kwargs["file_path"].name
-        for call in mock_writer.call_args_list
+    assert mock_storage.upload_object.call_count == 2
+
+    uploaded_keys = [
+        call.kwargs["key"]
+        for call in mock_storage.upload_object.call_args_list
     ]
 
-    assert saved_files == [
-        "AAPL_1day.parquet",
-        "NVDA_1day.parquet"
+    assert uploaded_keys == [
+        "processed/AAPL_1day.parquet",
+        "processed/NVDA_1day.parquet"
     ]
 
+    # HTTP-сессия закрывается даже при частичной ошибке.
     mock_client.close.assert_called_once()
 
 
