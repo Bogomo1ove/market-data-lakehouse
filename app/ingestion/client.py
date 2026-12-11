@@ -196,17 +196,35 @@ class TwelveDataClient:
         raise RuntimeError("Неожиданное завершение цикла запросов")
 
     def get_time_series(
-        self,
-        symbol: str,
-        interval: str = "1day",
-        outputsize: int = 5
+            self,
+            symbol: str,
+            interval: str = "1day",
+            outputsize: int = 5,
+            start_date: str | None = None,
+            end_date: str | None = None
     ) -> dict:
+        """
+        Получает исторические котировки.
+
+        Без дат использует outputsize.
+        При указании дат загружает заданный период.
+        """
 
         params = {
             "symbol": symbol,
-            "interval": interval,
-            "outputsize": outputsize
+            "interval": interval
         }
+
+        if start_date is not None or end_date is not None:
+
+            if start_date is not None:
+                params["start_date"] = start_date
+
+            if end_date is not None:
+                params["end_date"] = end_date
+
+        else:
+            params["outputsize"] = outputsize
 
         return self._get("time_series", params)
 

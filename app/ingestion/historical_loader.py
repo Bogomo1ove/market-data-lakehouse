@@ -5,33 +5,46 @@ def load_historical_data(
     client: TwelveDataClient,
     symbol: str,
     interval: str = "1day",
-    outputsize: int = 100
+    outputsize: int = 100,
+    start_date: str | None = None,
+    end_date: str | None = None
 ) -> list[dict]:
     """
-    Загружает исторические котировки инструмента.
+    Загружает исторические котировки.
 
-    Возвращает список словарей с котировками.
+    Поддерживает первоначальную
+    и инкрементальную загрузку.
     """
 
-    response = client.get_time_series(
-        symbol=symbol,
-        interval=interval,
-        outputsize=outputsize
-    )
+    params = {
+        "symbol": symbol,
+        "interval": interval,
+        "outputsize": outputsize
+    }
+
+    if start_date is not None:
+        params["start_date"] = start_date
+
+    if end_date is not None:
+        params["end_date"] = end_date
+
+    response = client.get_time_series(**params)
 
     values = response.get("values")
 
     if not isinstance(values, list):
         raise ValueError(
-            f"Некорректный ответ API для {symbol}: отсутствует список values"
+            f"Некорректный ответ API для {symbol}: "
+            "отсутствует список values"
         )
 
     records = []
 
     for value in values:
+
         record = {
-            "symbol": symbol,
-            **value
+            **value,
+            "symbol": symbol
         }
 
         records.append(record)

@@ -1,16 +1,23 @@
 import logging
 import time
 
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
 import polars as pl
 import requests
 
 from app.common.config import BASE_DIR
 from app.common.logger import setup_logging
+
 from app.ingestion.client import (
     TwelveDataClient,
     TwelveDataAPIError
 )
+
 from app.ingestion.historical_loader import load_historical_data
+
+from app.processing.parquet_reader import get_latest_date
 from app.processing.parquet_writer import write_to_parquet
 
 
@@ -21,6 +28,8 @@ SYMBOLS = ["AAPL", "MSFT", "NVDA"]
 INTERVAL = "1day"
 OUTPUTSIZE = 100
 
+OVERLAP_DAYS = 7
+
 
 class PipelineExecutionError(Exception):
     """Ошибка частичного или полного выполнения pipeline."""
@@ -29,17 +38,31 @@ class PipelineExecutionError(Exception):
 def run_pipeline(
     symbols: list[str],
     interval: str,
-    outputsize: int
+    outputsize: int,
+    *,
+    end_date: date | None = None
 ) -> None:
 
-    # Проверяем входные данные
+    # 1. Проверяем параметры
     if not symbols:
         raise ValueError("Список инструментов не должен быть пустым")
 
-    # Засекаем время выполнения
+    if interval != "1day":
+        raise ValueError(
+            "Инкрементальный pipeline пока поддерживает только 1day"
+        )
+
+    # Для текущих американских акций используем дату Нью-Йорка
+    target_end_date = (
+        end_date
+        if end_date is not None
+        else datetime.now(
+            ZoneInfo("America/New_York")
+        ).date()
+    )
+
     pipeline_start = time.perf_counter()
 
-    # Создаём списки успешных и неудачных загрузок
     successful_symbols = []
     failed_symbols = []
 
@@ -50,7 +73,7 @@ def run_pipeline(
         outputsize
     )
 
-    # Создаём HTTP-клиент с поддержкой Retry
+    # 2. Создаём HTTP-клиент
     client = TwelveDataClient(
         timeout=10,
         max_retries=2,
@@ -60,33 +83,19 @@ def run_pipeline(
 
     try:
 
-        # Последовательно обрабатываем инструменты
+        # 3. Обрабатываем инструменты
         for symbol in symbols:
 
             symbol_start = time.perf_counter()
 
             logger.info(
-                "Начинаем загрузку: symbol=%s",
+                "Начинаем обработку: symbol=%s",
                 symbol
             )
 
             try:
 
-                # Получаем исторические данные
-                records = load_historical_data(
-                    client=client,
-                    symbol=symbol,
-                    interval=interval,
-                    outputsize=outputsize
-                )
-
-                logger.info(
-                    "Получено записей: symbol=%s, count=%s",
-                    symbol,
-                    len(records)
-                )
-
-                # Формируем путь для сохранения
+                # Формируем путь к Parquet
                 file_path = (
                     BASE_DIR
                     / "data"
@@ -94,13 +103,67 @@ def run_pipeline(
                     / f"{symbol}_{interval}.parquet"
                 )
 
-                # Сохраняем данные в Parquet
-                write_to_parquet(
-                    records=records,
-                    file_path=file_path
+                # Определяем последнюю сохранённую дату
+                latest_date = get_latest_date(file_path)
+
+                # Общие параметры загрузки
+                load_params = {
+                    "client": client,
+                    "symbol": symbol,
+                    "interval": interval,
+                    "outputsize": outputsize
+                }
+
+                if latest_date is None:
+
+                    logger.info(
+                        "Первоначальная загрузка: symbol=%s",
+                        symbol
+                    )
+
+                else:
+
+                    # Вычисляем начало окна перекрытия
+                    start_date = (
+                        latest_date - timedelta(days=OVERLAP_DAYS)
+                    )
+
+                    logger.info(
+                        "Инкрементальная загрузка: "
+                        "symbol=%s, last_date=%s, start_date=%s",
+                        symbol,
+                        latest_date,
+                        start_date
+                    )
+
+                    load_params["start_date"] = start_date.isoformat()
+                    load_params["end_date"] = target_end_date.isoformat()
+
+                # Загружаем котировки
+                records = load_historical_data(**load_params)
+
+                logger.info(
+                    "Получено записей: symbol=%s, count=%s",
+                    symbol,
+                    len(records)
                 )
 
-            # Обрабатываем ошибки отдельного инструмента
+                # Сохраняем, если есть данные
+                if records:
+
+                    write_to_parquet(
+                        records=records,
+                        file_path=file_path
+                    )
+
+                else:
+
+                    logger.info(
+                        "Нет записей для обновления: symbol=%s",
+                        symbol
+                    )
+
+            # Обработка ошибок отдельного инструмента
             except (
                 requests.RequestException,
                 TwelveDataAPIError,
@@ -116,28 +179,23 @@ def run_pipeline(
 
                 failed_symbols.append(symbol)
 
-                # Продолжаем загрузку остальных инструментов
                 continue
 
-            # Если ошибок не было, отмечаем успех
             successful_symbols.append(symbol)
 
             duration = time.perf_counter() - symbol_start
 
             logger.info(
-                "Загрузка завершена: symbol=%s, duration=%.2f sec",
+                "Обработка завершена: symbol=%s, duration=%.2f sec",
                 symbol,
                 duration
             )
 
-    # Закрываем HTTP-сессию
     finally:
 
         client.close()
-
         logger.info("HTTP-сессия закрыта")
 
-    # Рассчитываем общее время выполнения
     total_duration = time.perf_counter() - pipeline_start
 
     logger.info(
@@ -147,7 +205,6 @@ def run_pipeline(
         total_duration
     )
 
-    # Проверяем, были ли неудачные загрузки
     if failed_symbols:
 
         raise PipelineExecutionError(
