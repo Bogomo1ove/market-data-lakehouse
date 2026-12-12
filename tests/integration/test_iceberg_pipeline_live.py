@@ -69,11 +69,11 @@ def test_pipeline_inserts_corrects_and_replays_quotes(monkeypatch):
     assert client.get_time_series.call_args_list == [
         call(symbol="AAPL", interval="1day", outputsize=100),
         call(symbol="AAPL", interval="1day", outputsize=100,
-             start_date="2026-12-02", end_date="2026-12-10"),
+             start_date="2026-12-02", end_date="2026-12-10T23:59:59"),
         call(symbol="AAPL", interval="1day", outputsize=100,
-             start_date="2026-12-03", end_date="2026-12-10"),
+             start_date="2026-12-03", end_date="2026-12-10T23:59:59"),
         call(symbol="AAPL", interval="1day", outputsize=100,
-             start_date="2026-12-03", end_date="2026-12-10"),
+             start_date="2026-12-03", end_date="2026-12-10T23:59:59"),
     ]
 
     with pytest.raises(ValueError, match="обязательные колонки"):

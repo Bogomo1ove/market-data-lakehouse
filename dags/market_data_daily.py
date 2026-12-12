@@ -1,0 +1,88 @@
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo
+
+import pendulum
+from airflow.exceptions import AirflowFailException
+from airflow.sdk import DAG, Param, get_current_context, task
+
+
+with DAG(
+    dag_id="market_data_daily",
+    description="Refresh daily market data in Iceberg",
+    start_date=pendulum.datetime(2026, 1, 1, tz="America/New_York"),
+    schedule="0 20 * * 1-5",
+    catchup=False,
+    max_active_runs=1,
+    is_paused_upon_creation=True,
+    tags=["market-data", "iceberg"],
+    params={
+        "start_date": Param(None, type=["null", "string"], format="date"),
+        "end_date": Param(None, type=["null", "string"], format="date"),
+        "symbols": Param(
+            None,
+            type=["null", "array"],
+            items={"type": "string", "minLength": 1},
+            minItems=1,
+            uniqueItems=True,
+            description="Defaults to all configured symbols.",
+        ),
+    },
+) as dag:
+    @task(
+        retries=2,
+        retry_delay=timedelta(minutes=15),
+        execution_timeout=timedelta(minutes=10),
+        multiple_outputs=False,
+    )
+    def refresh_iceberg() -> dict:
+        from app.common.logger import setup_logging
+        from app.ingestion.pipeline import INTERVAL, OUTPUTSIZE, OVERLAP_DAYS, SYMBOLS, run_pipeline
+
+        context = get_current_context()
+        params = context["params"]
+        symbols = params["symbols"] if params["symbols"] is not None else SYMBOLS
+        if set(symbols) - set(SYMBOLS):
+            raise AirflowFailException(f"Supported symbols: {', '.join(SYMBOLS)}")
+
+        start = params["start_date"]
+        end = params["end_date"]
+        if (start is None) != (end is None):
+            raise AirflowFailException("Provide both start_date and end_date for a backfill")
+
+        setup_logging()
+        try:
+            if start is not None:
+                start_date = date.fromisoformat(start)
+                end_date = date.fromisoformat(end)
+                report_start = start_date
+            else:
+                start_date = None
+                run_at = context["data_interval_end"] or context["dag_run"].run_after
+                end_date = run_at.astimezone(ZoneInfo("America/New_York")).date()
+                report_start = end_date - timedelta(days=OVERLAP_DAYS - 1)
+            run_pipeline(
+                symbols, INTERVAL, OUTPUTSIZE,
+                start_date=start_date, end_date=end_date, backend="iceberg",
+            )
+        except ValueError as exc:
+            raise AirflowFailException(str(exc)) from None
+
+        return {
+            "symbols": symbols,
+            "start": report_start.isoformat(),
+            "end": end_date.isoformat(),
+        }
+
+    @task(execution_timeout=timedelta(minutes=3))
+    def report_iceberg_completeness(window: dict) -> None:
+        from app.storage.iceberg_client import IcebergStorage
+        from scripts.check_ohlcv_completeness import report_completeness
+
+        report_completeness(
+            window["symbols"],
+            date.fromisoformat(window["start"]),
+            date.fromisoformat(window["end"]),
+            IcebergStorage().get_trading_dates,
+        )
+
+    report_iceberg_completeness(refresh_iceberg())

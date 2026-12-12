@@ -43,6 +43,7 @@ INTERVAL = "1day"
 OUTPUTSIZE = 100
 
 OVERLAP_DAYS = 7
+MAX_BACKFILL_DAYS = 90
 
 
 class PipelineExecutionError(Exception):
@@ -54,6 +55,7 @@ def run_pipeline(
     interval: str,
     outputsize: int,
     *,
+    start_date: date | None = None,
     end_date: date | None = None,
     backend: str = "parquet",
     iceberg_table: str = ICEBERG_TABLE,
@@ -71,13 +73,20 @@ def run_pipeline(
             "Инкрементальный pipeline пока поддерживает только 1day"
         )
 
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    if start_date is not None:
+        if end_date is None or start_date > end_date:
+            raise ValueError("Backfill requires ordered start_date and end_date")
+        if (end_date - start_date).days >= MAX_BACKFILL_DAYS:
+            raise ValueError(f"Backfill can cover at most {MAX_BACKFILL_DAYS} calendar days")
+        if end_date >= today:
+            raise ValueError("Backfill end_date must be before today in New York")
+
     # Для текущих американских акций используем дату Нью-Йорка
     target_end_date = (
         end_date
         if end_date is not None
-        else datetime.now(
-            ZoneInfo("America/New_York")
-        ).date()
+        else today
     )
 
     pipeline_start = time.perf_counter()
@@ -126,7 +135,7 @@ def run_pipeline(
             try:
 
                 if backend == "iceberg":
-                    latest_date = iceberg.get_latest_date(symbol)
+                    latest_date = None if start_date is not None else iceberg.get_latest_date(symbol)
                 else:
                     object_key = f"processed/{symbol}_{interval}.parquet"
                     existing_df = None
@@ -136,7 +145,7 @@ def run_pipeline(
                         if not existing_df.is_empty():
                             latest_date = existing_df["datetime"].max()
 
-                if latest_date is None:
+                if latest_date is None and start_date is None:
                     logger.info("Первоначальная загрузка: symbol=%s", symbol)
 
                 # Общие параметры загрузки
@@ -148,9 +157,17 @@ def run_pipeline(
                 }
 
                 # Определяем тип загрузки
-                if latest_date is not None:
+                if start_date is not None:
+                    logger.info(
+                        "Historical backfill: symbol=%s, start=%s, end=%s",
+                        symbol, start_date, target_end_date,
+                    )
+                    load_params["start_date"] = f"{start_date.isoformat()}T00:00:00"
+                    load_params["end_date"] = f"{target_end_date.isoformat()}T23:59:59"
 
-                    start_date = (
+                elif latest_date is not None:
+
+                    overlap_start = (
                         latest_date - timedelta(days=OVERLAP_DAYS)
                     )
 
@@ -159,14 +176,26 @@ def run_pipeline(
                         "symbol=%s, last_date=%s, start_date=%s",
                         symbol,
                         latest_date,
-                        start_date,
+                        overlap_start,
                     )
 
-                    load_params["start_date"] = start_date.isoformat()
-                    load_params["end_date"] = target_end_date.isoformat()
+                    load_params["start_date"] = overlap_start.isoformat()
+                    load_params["end_date"] = f"{target_end_date.isoformat()}T23:59:59"
 
                 # Загружаем котировки
                 records = load_historical_data(**load_params)
+                if start_date is not None:
+                    for index, record in enumerate(records, start=1):
+                        try:
+                            record_date = date.fromisoformat(record["datetime"])
+                        except (KeyError, TypeError, ValueError):
+                            raise OHLCVQualityError(
+                                f"row={index} rule=datetime_must_be_iso_date"
+                            ) from None
+                        if not start_date <= record_date <= target_end_date:
+                            raise OHLCVQualityError(
+                                f"row={index} date={record_date} rule=outside_backfill_range"
+                            )
 
                 logger.info(
                     "Получено записей: symbol=%s, count=%s",

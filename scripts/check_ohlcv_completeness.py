@@ -1,4 +1,5 @@
 import argparse
+from collections.abc import Callable
 from datetime import date, datetime, timezone
 
 import polars as pl
@@ -24,6 +25,32 @@ def parquet_trading_dates(
     return set(dates["datetime"].to_list())
 
 
+def report_completeness(
+    symbols: list[str],
+    start: date,
+    end: date,
+    read_dates: Callable[[str, date, date], set[date]],
+    *,
+    calendar_name: str = "XNAS",
+) -> None:
+    expected = completed_sessions(
+        start, end, as_of=datetime.now(timezone.utc), calendar_name=calendar_name
+    )
+    if not expected:
+        print("No completed sessions in the requested date range.")
+        return
+
+    for symbol in symbols:
+        stored = read_dates(symbol, start, end)
+        missing = expected - stored
+        print(
+            f"{symbol} expected={len(expected)} present={len(expected) - len(missing)} "
+            f"missing={len(missing)}"
+        )
+        if missing:
+            print("  " + ", ".join(day.isoformat() for day in sorted(missing)))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Report missing completed OHLCV sessions")
     parser.add_argument("--backend", choices=("iceberg", "parquet"), required=True)
@@ -36,13 +63,6 @@ def main() -> None:
     if args.start > args.end:
         parser.error("--start must be on or before --end")
 
-    expected = completed_sessions(
-        args.start, args.end, as_of=datetime.now(timezone.utc), calendar_name=args.calendar
-    )
-    if not expected:
-        print("No completed sessions in the requested date range.")
-        return
-
     if args.backend == "iceberg":
         read_dates = IcebergStorage().get_trading_dates
     else:
@@ -52,15 +72,7 @@ def main() -> None:
         def read_dates(symbol, start, end):
             return parquet_trading_dates(storage, symbol, start, end)
 
-    for symbol in args.symbols:
-        stored = read_dates(symbol, args.start, args.end)
-        missing = expected - stored
-        print(
-            f"{symbol} expected={len(expected)} present={len(expected) - len(missing)} "
-            f"missing={len(missing)}"
-        )
-        if missing:
-            print("  " + ", ".join(day.isoformat() for day in sorted(missing)))
+    report_completeness(args.symbols, args.start, args.end, read_dates, calendar_name=args.calendar)
 
 
 if __name__ == "__main__":

@@ -196,7 +196,7 @@ def test_pipeline_incremental_no_new_data(monkeypatch):
         interval="1day",
         outputsize=100,
         start_date="2026-11-03",
-        end_date="2026-11-11"
+        end_date="2026-11-11T23:59:59"
     )
 
     # Проверяем чтение существующего объекта из S3.
@@ -296,7 +296,7 @@ def test_pipeline_initial_then_incremental_merge(monkeypatch):
     pipeline.run_pipeline(["AAPL"], "1day", 100, end_date=date(2026, 11, 10))
     loader.assert_called_with(
         client=client, symbol="AAPL", interval="1day", outputsize=100,
-        start_date="2026-11-02", end_date="2026-11-10",
+        start_date="2026-11-02", end_date="2026-11-10T23:59:59",
     )
     result = pl.read_parquet(storage.upload_object.call_args.kwargs["data"])
     assert result["datetime"].to_list() == [date(2026, 11, 9), date(2026, 11, 10)]
