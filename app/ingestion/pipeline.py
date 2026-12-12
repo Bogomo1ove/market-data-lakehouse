@@ -29,6 +29,7 @@ from app.ingestion.client import (
 
 from app.ingestion.historical_loader import load_historical_data
 
+from app.processing.ohlcv import OHLCVQualityError
 from app.processing.parquet_writer import write_to_parquet_buffer
 
 from app.storage.s3_client import S3Storage
@@ -208,6 +209,11 @@ def run_pipeline(
                         symbol,
                         object_key,
                     )
+
+            except OHLCVQualityError as exc:
+                logger.error("OHLCV batch rejected: symbol=%s %s", symbol, exc)
+                failed_symbols.append(symbol)
+                continue
 
             # Обработка ошибок отдельного инструмента
             except (

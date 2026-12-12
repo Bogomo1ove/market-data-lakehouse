@@ -3,7 +3,7 @@ from datetime import date
 import pyarrow as pa
 import pyarrow.compute as pc
 from pyiceberg.catalog.rest import RestCatalog
-from pyiceberg.expressions import EqualTo
+from pyiceberg.expressions import And, EqualTo, GreaterThanOrEqual, LessThanOrEqual
 from pyiceberg.table import Table, UpsertResult
 
 from app.common import config
@@ -77,3 +77,18 @@ class IcebergStorage:
         table = self.load_table()
         arrow_table = data.to_arrow().cast(table.schema().as_arrow())
         return table.upsert(arrow_table, join_cols=list(OHLCV_KEY))
+
+    def get_trading_dates(self, symbol: str, start: date, end: date) -> set[date]:
+        scan = self.load_table().scan(
+            row_filter=And(
+                EqualTo("symbol", symbol),
+                GreaterThanOrEqual("datetime", start),
+                LessThanOrEqual("datetime", end),
+            ),
+            selected_fields=("datetime",),
+        )
+        dates = set()
+        with scan.to_arrow_batch_reader() as reader:
+            for batch in reader:
+                dates.update(batch.column(0).to_pylist())
+        return dates

@@ -5,3 +5,4 @@ pyarrow
 pytest
 boto3
 pyiceberg[pyarrow]
+exchange-calendars==4.13.4

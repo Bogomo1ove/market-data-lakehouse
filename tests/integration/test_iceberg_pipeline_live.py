@@ -52,6 +52,10 @@ def test_pipeline_inserts_corrects_and_replays_quotes(monkeypatch):
     assert storage.get_latest_date("MSFT") is None
     run()
     current = storage.load_table()
+    assert storage.get_trading_dates("AAPL", date(2026, 12, 10), date(2026, 12, 10)) == {
+        date(2026, 12, 10)
+    }
+    assert storage.get_trading_dates("MSFT", date(2026, 12, 9), date(2026, 12, 10)) == set()
     snapshot_id = current.current_snapshot().snapshot_id
     run()
     run()

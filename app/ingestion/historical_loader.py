@@ -1,4 +1,5 @@
 from app.ingestion.client import TwelveDataClient
+from app.processing.ohlcv import OHLCVQualityError
 
 
 def load_historical_data(
@@ -39,14 +40,9 @@ def load_historical_data(
         )
 
     records = []
-
-    for value in values:
-
-        record = {
-            **value,
-            "symbol": symbol
-        }
-
-        records.append(record)
+    for index, value in enumerate(values, start=1):
+        if not isinstance(value, dict):
+            raise OHLCVQualityError(f"row={index} rule=record_must_be_object")
+        records.append({**value, "symbol": symbol})
 
     return records
