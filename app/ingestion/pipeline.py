@@ -1,3 +1,4 @@
+import argparse
 import logging
 import time
 
@@ -8,6 +9,16 @@ import polars as pl
 import requests
 
 from botocore.exceptions import BotoCoreError, ClientError
+from pyiceberg.exceptions import (
+    CommitFailedException,
+    NoSuchTableError,
+    RESTError,
+    ValidationError,
+    ValidationException,
+)
+
+from app.common.config import ICEBERG_TABLE
+from app.storage.iceberg_client import IcebergStorage
 
 from app.common.logger import setup_logging
 
@@ -43,7 +54,12 @@ def run_pipeline(
     outputsize: int,
     *,
     end_date: date | None = None,
+    backend: str = "parquet",
+    iceberg_table: str = ICEBERG_TABLE,
 ) -> None:
+
+    if backend not in {"parquet", "iceberg"}:
+        raise ValueError(f"Unknown storage backend: {backend}")
 
     # 1. Проверяем параметры
     if not symbols:
@@ -83,14 +99,18 @@ def run_pipeline(
         max_retry_delay=30.0,
     )
 
-    storage = S3Storage()
-
     try:
-
-        # 3. Проверяем подключение к S3
-        storage.check_connection()
-
-        logger.info("Подключение к S3 успешно")
+        if backend == "iceberg":
+            try:
+                iceberg = IcebergStorage(iceberg_table)
+            except (RESTError, requests.RequestException, ValueError) as exc:
+                raise PipelineExecutionError(
+                    f"Iceberg catalog initialization failed: {type(exc).__name__}"
+                ) from None
+        else:
+            storage = S3Storage()
+            storage.check_connection()
+            logger.info("Подключение к S3 успешно")
 
         # 4. Обрабатываем инструменты
         for symbol in symbols:
@@ -104,50 +124,19 @@ def run_pipeline(
 
             try:
 
-                # Формируем ключ объекта в S3
-                object_key = (
-                    f"processed/{symbol}_{interval}.parquet"
-                )
-
-                # Проверяем наличие Parquet в S3
-                object_exists = storage.object_exists(object_key)
-
-                existing_df = None
-                latest_date = None
-
-                if object_exists:
-
-                    logger.info(
-                        "Найден существующий Parquet: symbol=%s",
-                        symbol,
-                    )
-
-                    # Скачиваем Parquet непосредственно в память
-                    parquet_buffer = storage.download_object(object_key)
-
-                    # Читаем Parquet через Polars
-                    existing_df = pl.read_parquet(parquet_buffer)
-
-                    # Получаем последнюю дату из DataFrame
-                    if not existing_df.is_empty():
-
-                        latest_date = existing_df.select(
-                            pl.col("datetime").max()
-                        ).item()
-
-                    logger.info(
-                        "Последняя сохранённая дата: symbol=%s, date=%s",
-                        symbol,
-                        latest_date,
-                    )
-
+                if backend == "iceberg":
+                    latest_date = iceberg.get_latest_date(symbol)
                 else:
+                    object_key = f"processed/{symbol}_{interval}.parquet"
+                    existing_df = None
+                    latest_date = None
+                    if storage.object_exists(object_key):
+                        existing_df = pl.read_parquet(storage.download_object(object_key))
+                        if not existing_df.is_empty():
+                            latest_date = existing_df["datetime"].max()
 
-                    logger.info(
-                        "Parquet не найден. Первоначальная загрузка: "
-                        "symbol=%s",
-                        symbol,
-                    )
+                if latest_date is None:
+                    logger.info("Первоначальная загрузка: symbol=%s", symbol)
 
                 # Общие параметры загрузки
                 load_params = {
@@ -192,6 +181,13 @@ def run_pipeline(
                         symbol,
                     )
 
+                elif backend == "iceberg":
+                    result = iceberg.upsert(records)
+                    logger.info(
+                        "Iceberg upsert: symbol=%s, inserted=%d, updated=%d",
+                        symbol, result.rows_inserted, result.rows_updated,
+                    )
+
                 else:
 
                     # Объединяем старые и новые данные в Polars
@@ -222,12 +218,19 @@ def run_pipeline(
                 OSError,
                 BotoCoreError,
                 ClientError,
-            ):
-
-                logger.exception(
-                    "Ошибка обработки инструмента: symbol=%s",
-                    symbol,
-                )
+                CommitFailedException,
+                NoSuchTableError,
+                RESTError,
+                ValidationError,
+                ValidationException,
+            ) as exc:
+                if backend == "iceberg":
+                    logger.error(
+                        "Ошибка обработки инструмента: symbol=%s, type=%s",
+                        symbol, type(exc).__name__,
+                    )
+                else:
+                    logger.exception("Ошибка обработки инструмента: symbol=%s", symbol)
 
                 failed_symbols.append(symbol)
 
@@ -269,10 +272,14 @@ def run_pipeline(
 
 if __name__ == "__main__":
 
+    parser = argparse.ArgumentParser(description="Load daily OHLCV data")
+    parser.add_argument("--backend", choices=("parquet", "iceberg"), default="parquet")
+    args = parser.parse_args()
     setup_logging()
 
     run_pipeline(
         symbols=SYMBOLS,
         interval=INTERVAL,
         outputsize=OUTPUTSIZE,
+        backend=args.backend,
     )

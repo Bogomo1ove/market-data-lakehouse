@@ -3,49 +3,20 @@ from uuid import uuid4
 
 import pyarrow as pa
 import pytest
-from pyiceberg.catalog.rest import RestCatalog
 
-from app.common.config import (
-    S3_ACCESS_KEY,
-    S3_ENDPOINT_URL,
-    S3_REGION,
-    S3_SECRET_KEY,
-)
+from app.storage.iceberg_client import OHLCV_SCHEMA, create_catalog
 
 
 pytestmark = pytest.mark.integration
 
 
 def test_isolated_iceberg_upsert(record_property):
-    catalog = RestCatalog(
-        name="seaweedfs",
-        uri="http://localhost:8181",
-        warehouse="s3://market-data-iceberg",
-        credential=f"{S3_ACCESS_KEY}:{S3_SECRET_KEY}",
-        **{
-            "oauth2-server-uri": "http://localhost:8181/v1/oauth/tokens",
-            "s3.endpoint": S3_ENDPOINT_URL,
-            "s3.access-key-id": S3_ACCESS_KEY,
-            "s3.secret-access-key": S3_SECRET_KEY,
-            "s3.region": S3_REGION,
-            "s3.path-style-access": "true",
-            "py-io-impl": "pyiceberg.io.pyarrow.PyArrowFileIO",
-        },
-    )
-    schema = pa.schema([
-        pa.field("symbol", pa.string(), nullable=False),
-        pa.field("datetime", pa.date32(), nullable=False),
-        pa.field("open", pa.float64()),
-        pa.field("high", pa.float64()),
-        pa.field("low", pa.float64()),
-        pa.field("close", pa.float64()),
-        pa.field("volume", pa.int64()),
-    ])
+    catalog = create_catalog()
     identifier = f"market_data.ohlcv_upsert_test_{uuid4().hex}"
     record_property("table", identifier)
     print(f"\nIsolated table: {identifier}", flush=True)
     catalog.create_namespace_if_not_exists("market_data")
-    table = catalog.create_table(identifier, schema=schema)
+    table = catalog.create_table(identifier, schema=OHLCV_SCHEMA)
     schema = table.schema().as_arrow()
     assert table.current_snapshot() is None
 

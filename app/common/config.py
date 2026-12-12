@@ -35,3 +35,12 @@ S3_SECRET_KEY = os.getenv("S3_SECRET_KEY")
 S3_BUCKET = os.getenv("S3_BUCKET", "market-data")
 
 S3_REGION = os.getenv("S3_REGION", "us-east-1")
+
+ICEBERG_CATALOG_URI = os.getenv(
+    "ICEBERG_CATALOG_URI", "http://localhost:8181"
+).rstrip("/")
+ICEBERG_OAUTH2_URI = os.getenv(
+    "ICEBERG_OAUTH2_URI", f"{ICEBERG_CATALOG_URI}/v1/oauth/tokens"
+)
+ICEBERG_WAREHOUSE = os.getenv("ICEBERG_WAREHOUSE", "s3://market-data-iceberg")
+ICEBERG_TABLE = os.getenv("ICEBERG_TABLE", "market_data.ohlcv")
