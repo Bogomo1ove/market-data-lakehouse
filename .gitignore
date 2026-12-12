@@ -14,4 +14,4 @@ __pycache__/
 # Data
 data/
 
-test.py
+.pytest_cache/

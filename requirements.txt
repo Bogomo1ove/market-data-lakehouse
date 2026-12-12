@@ -4,3 +4,4 @@ polars
 pyarrow
 pytest
 boto3
+pyiceberg[pyarrow]
