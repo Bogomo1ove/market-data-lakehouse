@@ -36,3 +36,7 @@ ICEBERG_TABLE = os.getenv("ICEBERG_TABLE", "market_data.ohlcv")
 GOLD_DAILY_RETURNS_TABLE = os.getenv(
     "GOLD_DAILY_RETURNS_TABLE", "market_gold.daily_returns"
 )
+
+KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092")
+KAFKA_PRICE_TOPIC = os.getenv("KAFKA_PRICE_TOPIC", "market.prices.raw")
+KAFKA_BRONZE_GROUP = os.getenv("KAFKA_BRONZE_GROUP", "market-bronze-prices")

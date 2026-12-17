@@ -89,6 +89,49 @@ Polars связывает котировку с предыдущей сесси�
 
 Команда читает Silver и Gold через Spark и сверяет имена и типы столбцов, количество и значения строк с чтением через PyIceberg. Затем Spark SQL заново вычисляет доходность по календарю XNAS и сравнивает результат с опубликованной витриной. Для пересчёта используется snapshot Silver, указанный в метаданных Gold. Команда выполняет только чтение и собирает проверяемые строки в память локального процесса, поэтому предназначена для текущего небольшого набора данных.
 
+## Поток цен в Bronze
+
+Запустите короткий сбор событий AAPL во время торгов:
+
+```bash
+.venv/bin/python -m app.streaming.collect_prices --symbol AAPL --seconds 60 --max-events 10
+```
+
+Клиент использует `API_KEY` из `.env`, ждёт подтверждения подписки, отправляет heartbeat каждые 10 секунд и заново подписывается после обрыва. Число повторов можно задать через `--max-reconnects`. Итоговый лог показывает число сохранённых событий, включая ноль, если за окно наблюдения цены не пришли.
+
+Каждое событие сохраняется в `S3_BUCKET` под `bronze/twelve_data/quotes/price/received_date=.../symbol=AAPL/`. В сжатом объекте лежат исходный текст сообщения, время события из Twelve Data и время получения в UTC. Ключ объекта виден в логе после `Bronze price event archived`. Сбор ограничен временем и числом событий. Переподключение восстанавливает подписку, а восстановление пропущенных во время разрыва событий пока не входит в этот запуск.
+
+Проверка переподключения с локальным WebSocket-сервером и реальным SeaweedFS:
+
+```bash
+.venv/bin/python -m pytest tests/integration/test_price_stream_bronze.py --run-integration -q
+```
+
+## Поток цен через Kafka
+
+Профиль `kafka` запускает локальный брокер Kafka 4.1.2 в режиме KRaft. Сообщения и позиции групп хранятся в томе `kafka_data`. При запущенном SeaweedFS выполните из корня проекта:
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+docker compose --profile kafka up -d --wait kafka
+.venv/bin/python -m app.streaming.kafka_prices init
+```
+
+Команда `init` создаёт топик `market.prices.raw` с тремя партициями. В одном терминале запустите consumer, а в другом — сбор котировок:
+
+```bash
+.venv/bin/python -m app.streaming.kafka_prices consume --seconds 120 --max-messages 10
+.venv/bin/python -m app.streaming.collect_prices --sink kafka --symbol AAPL --seconds 60 --max-events 10
+```
+
+Тикер служит ключом Kafka. Producer ждёт подтверждения от брокера, а consumer подтверждает offset только после записи в SeaweedFS. При ошибке consumer завершает запуск, чтобы повторная обработка началась с последней подтверждённой позиции. Путь в Bronze содержит топик, партицию и offset, поэтому повторная доставка записи обновляет тот же объект. При пересоздании брокера с пустым томом или пересоздании топика используйте новое имя топика для разделения архивов. Прямая запись в Bronze доступна через `--sink bronze`.
+
+```bash
+.venv/bin/python -m pytest tests/integration/test_kafka_bronze.py --run-integration --run-kafka -q
+```
+
+Тест использует отдельные топик и группу. Он подаёт событие через тестовый WebSocket, записывает его в SeaweedFS, закрывает первый consumer до подтверждения и сверяет объект и позицию после повторного чтения.
+
 ## Тесты
 
 Проверка стиля и форматирования всего проекта:

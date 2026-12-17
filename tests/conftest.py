@@ -13,13 +13,17 @@ def pytest_addoption(parser):
         default=False,
         help="Run integration tests against the configured SeaweedFS instance",
     )
+    parser.addoption(
+        "--run-kafka",
+        action="store_true",
+        default=False,
+        help="Include the Kafka integration test when the broker is running",
+    )
 
 
 def pytest_collection_modifyitems(config, items):
-    if config.getoption("--run-integration"):
-        return
-
-    skip = pytest.mark.skip(reason="Requires --run-integration")
     for item in items:
-        if "integration" in item.keywords:
-            item.add_marker(skip)
+        if "integration" in item.keywords and not config.getoption("--run-integration"):
+            item.add_marker(pytest.mark.skip(reason="Requires --run-integration"))
+        elif "kafka" in item.keywords and not config.getoption("--run-kafka"):
+            item.add_marker(pytest.mark.skip(reason="Requires --run-kafka"))

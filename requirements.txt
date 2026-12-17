@@ -6,3 +6,5 @@ pytest
 boto3
 pyiceberg[pyarrow]
 exchange-calendars==4.13.4
+websockets==17.4
+confluent-kafka==2.12.2

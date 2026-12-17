@@ -36,13 +36,46 @@ class BronzeStorage:
             "request": request,
             "response": response,
         }
+        self._upload(key, document)
+        logger.info("Bronze response archived: key=%s", key)
+        return key
+
+    def save_price_event(
+        self,
+        *,
+        symbol: str,
+        event_time: datetime,
+        received_at: datetime,
+        message: str,
+        key: str | None = None,
+    ) -> str:
+        if key is None:
+            key = (
+                f"bronze/twelve_data/quotes/price/received_date={received_at.date()}/"
+                f"symbol={quote(symbol, safe='')}/{uuid4().hex}.json.gz"
+            )
+        self._upload(
+            key,
+            {
+                "format_version": 1,
+                "source": "twelve_data/quotes/price",
+                "symbol": symbol,
+                "event_time": event_time.isoformat(),
+                "received_at": received_at.isoformat(),
+                "message": message,
+            },
+        )
+        logger.info("Bronze price event archived: key=%s", key)
+        return key
+
+    def _upload(self, key: str, document: dict) -> None:
         try:
-            payload = gzip.compress(json.dumps(document, ensure_ascii=False).encode())
+            payload = gzip.compress(
+                json.dumps(document, ensure_ascii=False).encode(), mtime=0
+            )
             self.storage.upload_object(BytesIO(payload), key)
         except (BotoCoreError, ClientError, OSError) as exc:
             raise BronzeWriteError(f"key={key} type={type(exc).__name__}") from None
-        logger.info("Bronze response archived: key=%s", key)
-        return key
 
     def load(self, key: str) -> tuple[dict, dict]:
         with self.storage.download_object(key) as payload:
