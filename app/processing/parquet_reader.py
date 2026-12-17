@@ -17,11 +17,7 @@ def get_latest_date(file_path: str | Path) -> date | None:
     if not file_path.exists():
         return None
 
-    result = (
-        pl.scan_parquet(file_path)
-        .select(pl.col("datetime").max())
-        .collect()
-    )
+    result = pl.scan_parquet(file_path).select(pl.col("datetime").max()).collect()
 
     return result.item()
 
@@ -37,6 +33,4 @@ def get_latest_date_from_buffer(data: BytesIO) -> date | None:
     if df.is_empty():
         return None
 
-    return df.select(
-        pl.col("datetime").max()
-    ).item()
+    return df.select(pl.col("datetime").max()).item()

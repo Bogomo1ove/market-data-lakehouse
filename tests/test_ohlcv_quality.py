@@ -5,14 +5,18 @@ import pytest
 
 from app.ingestion import pipeline
 from app.processing.ohlcv import OHLCVQualityError, normalize_ohlcv
-from app.storage.iceberg_client import IcebergStorage, OHLCV_SCHEMA
+from app.storage.iceberg_client import OHLCV_SCHEMA, IcebergStorage
 
 
 def quote(**changes):
     return {
-        "symbol": "AAPL", "datetime": "2026-12-09",
-        "open": "100", "high": "110", "low": "90",
-        "close": "105", "volume": "1000",
+        "symbol": "AAPL",
+        "datetime": "2026-12-09",
+        "open": "100",
+        "high": "110",
+        "low": "90",
+        "close": "105",
+        "volume": "1000",
         **changes,
     }
 
@@ -45,7 +49,9 @@ def test_zero_volume_is_valid_and_duplicate_rows_are_counted(caplog):
 
 
 @pytest.mark.parametrize("backend", ["parquet", "iceberg"])
-def test_pipeline_rejects_invalid_batch_and_writes_next_symbol(monkeypatch, caplog, backend):
+def test_pipeline_rejects_invalid_batch_and_writes_next_symbol(
+    monkeypatch, caplog, backend
+):
     client = Mock()
     client.get_time_series.side_effect = [
         {"values": [quote(), quote(volume=-1)]},
@@ -60,7 +66,9 @@ def test_pipeline_rejects_invalid_batch_and_writes_next_symbol(monkeypatch, capl
         table = catalog.load_table.return_value
         table.schema.return_value.as_arrow.return_value = OHLCV_SCHEMA
         monkeypatch.setattr(iceberg_client, "create_catalog", lambda: catalog)
-        monkeypatch.setattr(IcebergStorage, "get_latest_date", lambda self, symbol: None)
+        monkeypatch.setattr(
+            IcebergStorage, "get_latest_date", lambda self, symbol: None
+        )
     else:
         storage = Mock()
         storage.object_exists.return_value = False
@@ -75,5 +83,8 @@ def test_pipeline_rejects_invalid_batch_and_writes_next_symbol(monkeypatch, capl
         assert table.upsert.call_args.args[0]["symbol"].to_pylist() == ["MSFT"]
     else:
         storage.upload_object.assert_called_once()
-        assert storage.upload_object.call_args.kwargs["key"] == "processed/MSFT_1day.parquet"
+        assert (
+            storage.upload_object.call_args.kwargs["key"]
+            == "processed/MSFT_1day.parquet"
+        )
     client.close.assert_called_once()

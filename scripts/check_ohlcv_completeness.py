@@ -1,6 +1,6 @@
 import argparse
 from collections.abc import Callable
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import polars as pl
 
@@ -18,7 +18,9 @@ def parquet_trading_dates(
         return set()
     dates = (
         pl.scan_parquet(storage.download_object(key))
-        .filter((pl.col("symbol") == symbol) & pl.col("datetime").is_between(start, end))
+        .filter(
+            (pl.col("symbol") == symbol) & pl.col("datetime").is_between(start, end)
+        )
         .select("datetime")
         .collect()
     )
@@ -34,7 +36,7 @@ def report_completeness(
     calendar_name: str = "XNAS",
 ) -> None:
     expected = completed_sessions(
-        start, end, as_of=datetime.now(timezone.utc), calendar_name=calendar_name
+        start, end, as_of=datetime.now(UTC), calendar_name=calendar_name
     )
     if not expected:
         print("No completed sessions in the requested date range.")
@@ -52,7 +54,9 @@ def report_completeness(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Report missing completed OHLCV sessions")
+    parser = argparse.ArgumentParser(
+        description="Report missing completed OHLCV sessions"
+    )
     parser.add_argument("--backend", choices=("iceberg", "parquet"), required=True)
     parser.add_argument("--start", type=date.fromisoformat, required=True)
     parser.add_argument("--end", type=date.fromisoformat, required=True)
@@ -72,7 +76,9 @@ def main() -> None:
         def read_dates(symbol, start, end):
             return parquet_trading_dates(storage, symbol, start, end)
 
-    report_completeness(args.symbols, args.start, args.end, read_dates, calendar_name=args.calendar)
+    report_completeness(
+        args.symbols, args.start, args.end, read_dates, calendar_name=args.calendar
+    )
 
 
 if __name__ == "__main__":

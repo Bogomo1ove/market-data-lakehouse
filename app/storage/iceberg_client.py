@@ -9,16 +9,17 @@ from pyiceberg.table import Table, UpsertResult
 from app.common import config
 from app.processing.ohlcv import OHLCV_KEY, normalize_ohlcv
 
-
-OHLCV_SCHEMA = pa.schema([
-    pa.field("symbol", pa.string(), nullable=False),
-    pa.field("datetime", pa.date32(), nullable=False),
-    pa.field("open", pa.float64()),
-    pa.field("high", pa.float64()),
-    pa.field("low", pa.float64()),
-    pa.field("close", pa.float64()),
-    pa.field("volume", pa.int64()),
-])
+OHLCV_SCHEMA = pa.schema(
+    [
+        pa.field("symbol", pa.string(), nullable=False),
+        pa.field("datetime", pa.date32(), nullable=False),
+        pa.field("open", pa.float64()),
+        pa.field("high", pa.float64()),
+        pa.field("low", pa.float64()),
+        pa.field("close", pa.float64()),
+        pa.field("volume", pa.int64()),
+    ]
+)
 
 
 def create_catalog() -> RestCatalog:

@@ -20,5 +20,5 @@ def completed_sessions(
     calendar = exchange_calendars.get_calendar(
         calendar_name, start=start - timedelta(days=14), end=end + timedelta(days=14)
     )
-    closes = calendar.schedule.loc[start.isoformat():end.isoformat(), "close"]
+    closes = calendar.schedule.loc[start.isoformat() : end.isoformat(), "close"]
     return {session.date() for session in closes.index[closes <= as_of]}

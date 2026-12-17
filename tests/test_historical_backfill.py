@@ -7,7 +7,9 @@ from app.ingestion import pipeline
 
 
 @pytest.mark.parametrize("returned_date", ["2025-11-28", "2025-12-01"])
-def test_backfill_uses_explicit_range_and_rejects_outside_rows(monkeypatch, returned_date):
+def test_backfill_uses_explicit_range_and_rejects_outside_rows(
+    monkeypatch, returned_date
+):
     client = Mock()
     storage = Mock()
     monkeypatch.setattr(pipeline, "TwelveDataClient", Mock(return_value=client))
@@ -18,8 +20,12 @@ def test_backfill_uses_explicit_range_and_rejects_outside_rows(monkeypatch, retu
 
     def run():
         pipeline.run_pipeline(
-            ["AAPL"], "1day", 100, backend="iceberg",
-            start_date=date(2025, 11, 28), end_date=date(2025, 11, 28),
+            ["AAPL"],
+            "1day",
+            100,
+            backend="iceberg",
+            start_date=date(2025, 11, 28),
+            end_date=date(2025, 11, 28),
         )
 
     if returned_date == "2025-11-28":
@@ -32,8 +38,12 @@ def test_backfill_uses_explicit_range_and_rejects_outside_rows(monkeypatch, retu
 
     storage.get_latest_date.assert_not_called()
     loader.assert_called_once_with(
-        client=client, symbol="AAPL", interval="1day", outputsize=100,
-        start_date="2025-11-28T00:00:00", end_date="2025-11-28T23:59:59",
+        client=client,
+        symbol="AAPL",
+        interval="1day",
+        outputsize=100,
+        start_date="2025-11-28T00:00:00",
+        end_date="2025-11-28T23:59:59",
     )
 
 
@@ -43,6 +53,11 @@ def test_invalid_backfill_stops_before_api_access(monkeypatch, end):
     monkeypatch.setattr(pipeline, "TwelveDataClient", client)
     with pytest.raises(ValueError, match="Backfill"):
         pipeline.run_pipeline(
-            ["AAPL"], "1day", 100, backend="iceberg", start_date=date(2025, 1, 1), end_date=end,
+            ["AAPL"],
+            "1day",
+            100,
+            backend="iceberg",
+            start_date=date(2025, 1, 1),
+            end_date=end,
         )
     client.assert_not_called()

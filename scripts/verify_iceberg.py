@@ -15,23 +15,15 @@ def main():
     source_frames = []
 
     for symbol in symbols:
-        buffer = storage.download_object(
-            f"processed/{symbol}_1day.parquet"
-        )
+        buffer = storage.download_object(f"processed/{symbol}_1day.parquet")
 
         source_frames.append(pl.read_parquet(buffer))
 
-    source_df = (
-        pl.concat(source_frames)
-        .sort(["symbol", "datetime"])
-    )
+    source_df = pl.concat(source_frames).sort(["symbol", "datetime"])
 
     # Читаем Iceberg
     iceberg_arrow = table.scan().to_arrow()
-    iceberg_df = (
-        pl.from_arrow(iceberg_arrow)
-        .sort(["symbol", "datetime"])
-    )
+    iceberg_df = pl.from_arrow(iceberg_arrow).sort(["symbol", "datetime"])
 
     # Проверяем количество строк
     print("Source rows:", source_df.height)
@@ -62,8 +54,7 @@ def main():
 
     for snapshot in snapshots:
         print(
-            f"Snapshot ID: {snapshot.snapshot_id}, "
-            f"Timestamp: {snapshot.timestamp_ms}"
+            f"Snapshot ID: {snapshot.snapshot_id}, Timestamp: {snapshot.timestamp_ms}"
         )
 
     print("\nALL CHECKS PASSED")

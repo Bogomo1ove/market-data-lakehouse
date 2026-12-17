@@ -1,5 +1,6 @@
-from pathlib import Path
 from io import BytesIO
+from pathlib import Path
+
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
@@ -65,9 +66,7 @@ class S3Storage:
         local_path = Path(local_path)
 
         if not local_path.is_file():
-            raise FileNotFoundError(
-                f"Local file not found: {local_path}"
-            )
+            raise FileNotFoundError(f"Local file not found: {local_path}")
 
         self.client.upload_file(
             str(local_path),

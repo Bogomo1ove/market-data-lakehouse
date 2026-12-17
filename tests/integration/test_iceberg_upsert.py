@@ -6,7 +6,6 @@ import pytest
 
 from app.storage.iceberg_client import OHLCV_SCHEMA, create_catalog
 
-
 pytestmark = pytest.mark.integration
 
 

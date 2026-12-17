@@ -1,17 +1,32 @@
 import logging
 import time
-
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import requests
 
-from app.common.config import API_KEY, API_BASE_URL
-
+from app.common.config import API_BASE_URL, API_KEY
 
 logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUSES = {500, 502, 503, 504}
+
+
+def time_series_params(
+    symbol: str,
+    interval: str,
+    outputsize: int,
+    start_date: str | None,
+    end_date: str | None,
+) -> dict[str, str | int]:
+    params: dict[str, str | int] = {"symbol": symbol, "interval": interval}
+    if start_date is not None:
+        params["start_date"] = start_date
+    if end_date is not None:
+        params["end_date"] = end_date
+    if start_date is None and end_date is None:
+        params["outputsize"] = outputsize
+    return params
 
 
 class TwelveDataAPIError(Exception):
@@ -19,18 +34,18 @@ class TwelveDataAPIError(Exception):
 
 
 class TwelveDataClient:
-
     def __init__(
         self,
         timeout: int = 10,
         max_retries: int = 0,
         backoff_factor: float = 1.0,
-        max_retry_delay: float = 30.0
+        max_retry_delay: float = 30.0,
     ):
         if max_retries < 0 or backoff_factor < 0 or max_retry_delay < 0:
-            raise ValueError(
-                "Параметры повторных попыток не могут быть отрицательными"
-            )
+            raise ValueError("Параметры повторных попыток не могут быть отрицательными")
+
+        if not API_KEY:
+            raise ValueError("API_KEY не найден в файле .env")
 
         self.timeout = timeout
         self.max_retries = max_retries
@@ -39,9 +54,7 @@ class TwelveDataClient:
 
         self.session = requests.Session()
 
-        self.session.headers.update({
-            "Authorization": f"apikey {API_KEY}"
-        })
+        self.session.headers.update({"Authorization": f"apikey {API_KEY}"})
 
     @staticmethod
     def _retry_after_seconds(response: requests.Response) -> float | None:
@@ -64,10 +77,7 @@ class TwelveDataClient:
             if retry_time.tzinfo is None:
                 return None
 
-            seconds = max(
-                0.0,
-                (retry_time - datetime.now(timezone.utc)).total_seconds()
-            )
+            seconds = max(0.0, (retry_time - datetime.now(UTC)).total_seconds())
 
         return float(seconds) if seconds >= 0 else None
 
@@ -75,14 +85,12 @@ class TwelveDataClient:
         self,
         attempt: int,
         response: requests.Response | None = None,
-        require_header: bool = False
+        require_header: bool = False,
     ) -> float | None:
         """Рассчитывает задержку перед повтором."""
 
         retry_after = (
-            self._retry_after_seconds(response)
-            if response is not None
-            else None
+            self._retry_after_seconds(response) if response is not None else None
         )
 
         if retry_after is not None:
@@ -94,10 +102,7 @@ class TwelveDataClient:
         if require_header:
             return None
 
-        return min(
-            self.backoff_factor * 2 ** attempt,
-            self.max_retry_delay
-        )
+        return min(self.backoff_factor * 2**attempt, self.max_retry_delay)
 
     def _get(self, endpoint: str, params: dict) -> dict:
         """Выполняет GET-запрос с ограниченными повторами."""
@@ -105,16 +110,10 @@ class TwelveDataClient:
         url = f"{API_BASE_URL}/{endpoint.lstrip('/')}"
 
         for attempt in range(self.max_retries + 1):
-
             try:
-                response = self.session.get(
-                    url,
-                    params=params,
-                    timeout=self.timeout
-                )
+                response = self.session.get(url, params=params, timeout=self.timeout)
 
             except (requests.Timeout, requests.ConnectionError) as exc:
-
                 if attempt == self.max_retries:
                     raise
 
@@ -125,7 +124,7 @@ class TwelveDataClient:
                     type(exc).__name__,
                     attempt + 1,
                     self.max_retries,
-                    delay
+                    delay,
                 )
 
                 time.sleep(delay)
@@ -134,14 +133,9 @@ class TwelveDataClient:
             # Обработка временных HTTP-ошибок
             status = response.status_code
 
-            if (
-                status in RETRYABLE_STATUSES | {429}
-                and attempt < self.max_retries
-            ):
+            if status in RETRYABLE_STATUSES | {429} and attempt < self.max_retries:
                 delay = self._retry_delay(
-                    attempt,
-                    response,
-                    require_header=(status == 429)
+                    attempt, response, require_header=(status == 429)
                 )
 
                 if delay is not None:
@@ -150,7 +144,7 @@ class TwelveDataClient:
                         status,
                         attempt + 1,
                         self.max_retries,
-                        delay
+                        delay,
                     )
 
                     time.sleep(delay)
@@ -162,7 +156,6 @@ class TwelveDataClient:
 
             # Ошибка внутри JSON-ответа Twelve Data
             if data.get("status") == "error":
-
                 code = str(data.get("code"))
 
                 if (
@@ -170,9 +163,7 @@ class TwelveDataClient:
                     and attempt < self.max_retries
                 ):
                     delay = self._retry_delay(
-                        attempt,
-                        response,
-                        require_header=(code == "429")
+                        attempt, response, require_header=(code == "429")
                     )
 
                     if delay is not None:
@@ -181,7 +172,7 @@ class TwelveDataClient:
                             code,
                             attempt + 1,
                             self.max_retries,
-                            delay
+                            delay,
                         )
 
                         time.sleep(delay)
@@ -196,12 +187,12 @@ class TwelveDataClient:
         raise RuntimeError("Неожиданное завершение цикла запросов")
 
     def get_time_series(
-            self,
-            symbol: str,
-            interval: str = "1day",
-            outputsize: int = 5,
-            start_date: str | None = None,
-            end_date: str | None = None
+        self,
+        symbol: str,
+        interval: str = "1day",
+        outputsize: int = 5,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> dict:
         """
         Получает исторические котировки.
@@ -210,23 +201,10 @@ class TwelveDataClient:
         При указании дат загружает заданный период.
         """
 
-        params = {
-            "symbol": symbol,
-            "interval": interval
-        }
-
-        if start_date is not None or end_date is not None:
-
-            if start_date is not None:
-                params["start_date"] = start_date
-
-            if end_date is not None:
-                params["end_date"] = end_date
-
-        else:
-            params["outputsize"] = outputsize
-
-        return self._get("time_series", params)
+        return self._get(
+            "time_series",
+            time_series_params(symbol, interval, outputsize, start_date, end_date),
+        )
 
     def close(self):
         self.session.close()

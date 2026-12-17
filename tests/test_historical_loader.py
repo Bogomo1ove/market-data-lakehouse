@@ -1,5 +1,7 @@
 from unittest.mock import Mock
 
+import pytest
+
 from app.ingestion.historical_loader import load_historical_data
 
 
@@ -18,17 +20,14 @@ def test_load_historical_data():
                 "high": "275.00",
                 "low": "268.00",
                 "close": "272.00",
-                "volume": "45000000"
+                "volume": "45000000",
             }
-        ]
+        ],
     }
 
     # Вызываем тестируемую функцию
     records = load_historical_data(
-        client=mock_client,
-        symbol="AAPL",
-        interval="1day",
-        outputsize=1
+        client=mock_client, symbol="AAPL", interval="1day", outputsize=1
     )
 
     # Проверяем результат
@@ -40,13 +39,8 @@ def test_load_historical_data():
 
     # Проверяем вызов клиента
     mock_client.get_time_series.assert_called_once_with(
-        symbol="AAPL",
-        interval="1day",
-        outputsize=1
+        symbol="AAPL", interval="1day", outputsize=1
     )
-
-
-import pytest
 
 
 def test_load_historical_data_invalid_response():
@@ -54,12 +48,7 @@ def test_load_historical_data_invalid_response():
     mock_client = Mock()
 
     # API вернул неожиданный JSON
-    mock_client.get_time_series.return_value = {
-        "status": "ok"
-    }
+    mock_client.get_time_series.return_value = {"status": "ok"}
 
     with pytest.raises(ValueError):
-        load_historical_data(
-            client=mock_client,
-            symbol="AAPL"
-        )
+        load_historical_data(client=mock_client, symbol="AAPL")

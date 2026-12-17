@@ -2,9 +2,8 @@ from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 import pendulum
-from airflow.exceptions import AirflowFailException
 from airflow.sdk import DAG, Param, get_current_context, task
-
+from airflow.sdk.exceptions import AirflowFailException
 
 with DAG(
     dag_id="market_data_daily",
@@ -28,6 +27,7 @@ with DAG(
         ),
     },
 ) as dag:
+
     @task(
         retries=2,
         retry_delay=timedelta(minutes=15),
@@ -36,7 +36,13 @@ with DAG(
     )
     def refresh_iceberg() -> dict:
         from app.common.logger import setup_logging
-        from app.ingestion.pipeline import INTERVAL, OUTPUTSIZE, OVERLAP_DAYS, SYMBOLS, run_pipeline
+        from app.ingestion.pipeline import (
+            INTERVAL,
+            OUTPUTSIZE,
+            OVERLAP_DAYS,
+            SYMBOLS,
+            run_pipeline,
+        )
 
         context = get_current_context()
         params = context["params"]
@@ -47,7 +53,9 @@ with DAG(
         start = params["start_date"]
         end = params["end_date"]
         if (start is None) != (end is None):
-            raise AirflowFailException("Provide both start_date and end_date for a backfill")
+            raise AirflowFailException(
+                "Provide both start_date and end_date for a backfill"
+            )
 
         setup_logging()
         try:
@@ -61,8 +69,13 @@ with DAG(
                 end_date = run_at.astimezone(ZoneInfo("America/New_York")).date()
                 report_start = end_date - timedelta(days=OVERLAP_DAYS - 1)
             run_pipeline(
-                symbols, INTERVAL, OUTPUTSIZE,
-                start_date=start_date, end_date=end_date, backend="iceberg",
+                symbols,
+                INTERVAL,
+                OUTPUTSIZE,
+                start_date=start_date,
+                end_date=end_date,
+                backend="iceberg",
+                archive_bronze=True,
             )
         except ValueError as exc:
             raise AirflowFailException(str(exc)) from None

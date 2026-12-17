@@ -3,8 +3,8 @@ from io import BytesIO
 
 import polars as pl
 
-from app.storage.s3_client import S3Storage
 from app.processing.parquet_reader import get_latest_date_from_buffer
+from app.storage.s3_client import S3Storage
 
 
 def main():
@@ -13,19 +13,21 @@ def main():
     object_key = "test/parquet/integration_test.parquet"
 
     # 1. Создаём тестовый DataFrame
-    df = pl.DataFrame({
-        "symbol": ["AAPL", "AAPL", "AAPL"],
-        "datetime": [
-            date(2026, 12, 9),
-            date(2026, 12, 10),
-            date(2026, 12, 11),
-        ],
-        "open": [250.0, 251.0, 252.0],
-        "high": [255.0, 256.0, 257.0],
-        "low": [248.0, 249.0, 250.0],
-        "close": [254.0, 255.0, 256.0],
-        "volume": [1000000, 1100000, 1200000],
-    })
+    df = pl.DataFrame(
+        {
+            "symbol": ["AAPL", "AAPL", "AAPL"],
+            "datetime": [
+                date(2026, 12, 9),
+                date(2026, 12, 10),
+                date(2026, 12, 11),
+            ],
+            "open": [250.0, 251.0, 252.0],
+            "high": [255.0, 256.0, 257.0],
+            "low": [248.0, 249.0, 250.0],
+            "close": [254.0, 255.0, 256.0],
+            "volume": [1000000, 1100000, 1200000],
+        }
+    )
 
     print("DataFrame created: OK")
 
@@ -64,14 +66,10 @@ def main():
     print("DataFrame verification: OK")
 
     # 8. Проверяем получение последней даты
-    latest_date = get_latest_date_from_buffer(
-        downloaded_buffer
-    )
+    latest_date = get_latest_date_from_buffer(downloaded_buffer)
 
     if latest_date != date(2026, 12, 11):
-        raise RuntimeError(
-            f"Unexpected latest date: {latest_date}"
-        )
+        raise RuntimeError(f"Unexpected latest date: {latest_date}")
 
     print("Latest date verification: OK")
 

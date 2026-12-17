@@ -41,7 +41,9 @@ def test_pipeline_inserts_corrects_and_replays_quotes(monkeypatch):
 
     def run():
         pipeline.run_pipeline(
-            ["AAPL"], "1day", 100,
+            ["AAPL"],
+            "1day",
+            100,
             backend="iceberg",
             iceberg_table=identifier,
             end_date=date(2026, 12, 10),
@@ -52,28 +54,48 @@ def test_pipeline_inserts_corrects_and_replays_quotes(monkeypatch):
     assert storage.get_latest_date("MSFT") is None
     run()
     current = storage.load_table()
-    assert storage.get_trading_dates("AAPL", date(2026, 12, 10), date(2026, 12, 10)) == {
-        date(2026, 12, 10)
-    }
-    assert storage.get_trading_dates("MSFT", date(2026, 12, 9), date(2026, 12, 10)) == set()
+    assert storage.get_trading_dates(
+        "AAPL", date(2026, 12, 10), date(2026, 12, 10)
+    ) == {date(2026, 12, 10)}
+    assert (
+        storage.get_trading_dates("MSFT", date(2026, 12, 9), date(2026, 12, 10))
+        == set()
+    )
     snapshot_id = current.current_snapshot().snapshot_id
     run()
     run()
     current = storage.load_table()
     assert current.current_snapshot().snapshot_id == snapshot_id
-    rows = sorted(current.scan().to_arrow().to_pylist(), key=lambda row: row["datetime"])
+    rows = sorted(
+        current.scan().to_arrow().to_pylist(), key=lambda row: row["datetime"]
+    )
     assert [(r["symbol"], r["datetime"], r["close"]) for r in rows] == [
         ("AAPL", date(2026, 12, 9), 105.0),
         ("AAPL", date(2026, 12, 10), 106.0),
     ]
     assert client.get_time_series.call_args_list == [
         call(symbol="AAPL", interval="1day", outputsize=100),
-        call(symbol="AAPL", interval="1day", outputsize=100,
-             start_date="2026-12-02", end_date="2026-12-10T23:59:59"),
-        call(symbol="AAPL", interval="1day", outputsize=100,
-             start_date="2026-12-03", end_date="2026-12-10T23:59:59"),
-        call(symbol="AAPL", interval="1day", outputsize=100,
-             start_date="2026-12-03", end_date="2026-12-10T23:59:59"),
+        call(
+            symbol="AAPL",
+            interval="1day",
+            outputsize=100,
+            start_date="2026-12-02",
+            end_date="2026-12-10T23:59:59",
+        ),
+        call(
+            symbol="AAPL",
+            interval="1day",
+            outputsize=100,
+            start_date="2026-12-03",
+            end_date="2026-12-10T23:59:59",
+        ),
+        call(
+            symbol="AAPL",
+            interval="1day",
+            outputsize=100,
+            start_date="2026-12-03",
+            end_date="2026-12-10T23:59:59",
+        ),
     ]
 
     with pytest.raises(ValueError, match="обязательные колонки"):

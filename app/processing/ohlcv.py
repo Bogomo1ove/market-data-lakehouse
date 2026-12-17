@@ -4,7 +4,6 @@ from math import isfinite
 
 import polars as pl
 
-
 logger = logging.getLogger(__name__)
 
 OHLCV_KEY = ("symbol", "datetime")
@@ -65,7 +64,8 @@ def normalize_ohlcv(records: list[dict]) -> pl.DataFrame:
         missing = OHLCV_DTYPES.keys() - record.keys()
         if missing:
             raise OHLCVQualityError(
-                f"{context} rule=Отсутствуют обязательные колонки fields={sorted(missing)}"
+                f"{context} rule=Отсутствуют обязательные колонки "
+                f"fields={sorted(missing)}"
             )
 
         symbol = record["symbol"]
@@ -83,11 +83,12 @@ def normalize_ohlcv(records: list[dict]) -> pl.DataFrame:
                     f"{context} field={field} rule=price_must_be_finite_and_positive"
                 ) from None
 
-        if (
-            prices["low"] > min(prices["open"], prices["close"])
-            or prices["high"] < max(prices["open"], prices["close"])
+        if prices["low"] > min(prices["open"], prices["close"]) or prices["high"] < max(
+            prices["open"], prices["close"]
         ):
-            raise OHLCVQualityError(f"{context} rule=open_and_close_must_be_in_low_high")
+            raise OHLCVQualityError(
+                f"{context} rule=open_and_close_must_be_in_low_high"
+            )
 
         try:
             volume = parse_volume(record["volume"])
@@ -97,10 +98,14 @@ def normalize_ohlcv(records: list[dict]) -> pl.DataFrame:
             ) from None
 
         keys.add((symbol, trading_date))
-        rows.append({"symbol": symbol, "datetime": trading_date, **prices, "volume": volume})
+        rows.append(
+            {"symbol": symbol, "datetime": trading_date, **prices, "volume": volume}
+        )
 
     duplicates = len(rows) - len(keys)
     if duplicates:
-        logger.info("OHLCV input duplicates: rows=%d duplicate_rows=%d", len(rows), duplicates)
+        logger.info(
+            "OHLCV input duplicates: rows=%d duplicate_rows=%d", len(rows), duplicates
+        )
 
     return pl.from_dicts(rows, schema=OHLCV_DTYPES)

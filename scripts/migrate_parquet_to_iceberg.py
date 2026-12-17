@@ -1,5 +1,5 @@
-import pyarrow as pa
 import polars as pl
+import pyarrow as pa
 
 from app.storage.iceberg_client import IcebergStorage
 from app.storage.s3_client import S3Storage
@@ -14,8 +14,7 @@ def main():
 
     if current_rows > 0:
         raise RuntimeError(
-            f"Iceberg table уже содержит {current_rows} записей. "
-            "Миграция отменена."
+            f"Iceberg table уже содержит {current_rows} записей. Миграция отменена."
         )
 
     # Подключаемся к S3
@@ -31,9 +30,7 @@ def main():
         print(f"Загружаем {object_key}...")
 
         if not storage.object_exists(object_key):
-            raise FileNotFoundError(
-                f"Parquet-файл не найден: {object_key}"
-            )
+            raise FileNotFoundError(f"Parquet-файл не найден: {object_key}")
 
         parquet_buffer = storage.download_object(object_key)
 
@@ -57,9 +54,7 @@ def main():
         arrow_table = df.to_arrow()
 
         # Приводим Arrow-схему к схеме Iceberg
-        arrow_table = arrow_table.cast(
-            table.schema().as_arrow()
-        )
+        arrow_table = arrow_table.cast(table.schema().as_arrow())
 
         arrow_tables.append(arrow_table)
 
@@ -94,9 +89,7 @@ def main():
     print("\nКоличество записей по инструментам:")
 
     for symbol in symbols:
-        count = result.filter(
-            pa.compute.equal(result["symbol"], symbol)
-        ).num_rows
+        count = result.filter(pa.compute.equal(result["symbol"], symbol)).num_rows
 
         print(f"{symbol}: {count}")
 

@@ -17,7 +17,9 @@ def test_iceberg_symbol_failure_continues(monkeypatch, error):
     monkeypatch.setattr(pipeline, "TwelveDataClient", Mock(return_value=client))
     monkeypatch.setattr(pipeline, "IcebergStorage", Mock(return_value=storage))
     monkeypatch.setattr(
-        pipeline, "load_historical_data", lambda **kwargs: [{"symbol": kwargs["symbol"]}]
+        pipeline,
+        "load_historical_data",
+        lambda **kwargs: [{"symbol": kwargs["symbol"]}],
     )
 
     with pytest.raises(pipeline.PipelineExecutionError, match=r"\['AAPL'\]"):

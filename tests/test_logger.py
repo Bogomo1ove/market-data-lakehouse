@@ -10,7 +10,6 @@ def test_logging_message(caplog):
     logger = logging.getLogger("test_logger")
 
     with caplog.at_level(logging.INFO):
-
         logger.info("Тестовое сообщение")
 
     assert "Тестовое сообщение" in caplog.text

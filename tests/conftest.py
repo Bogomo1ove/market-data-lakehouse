@@ -2,7 +2,6 @@ import os
 
 import pytest
 
-
 # Unit tests mock HTTP calls and do not require a real Twelve Data key.
 os.environ.setdefault("API_KEY", "unit-test-key")
 
