@@ -45,6 +45,7 @@ services:
       ICEBERG_OAUTH2_URI: ${AIRFLOW_ICEBERG_OAUTH2_URI:-${AIRFLOW_ICEBERG_CATALOG_URI:-http://seaweedfs:8181}/v1/oauth/tokens}
       ICEBERG_WAREHOUSE: ${ICEBERG_WAREHOUSE:-s3://market-data-iceberg}
       ICEBERG_TABLE: ${ICEBERG_TABLE:-market_data.ohlcv}
+      GOLD_DAILY_RETURNS_TABLE: ${GOLD_DAILY_RETURNS_TABLE:-market_gold.daily_returns}
     ports:
       - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
     volumes:

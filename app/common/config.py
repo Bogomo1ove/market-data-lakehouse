@@ -33,3 +33,6 @@ ICEBERG_OAUTH2_URI = os.getenv(
 )
 ICEBERG_WAREHOUSE = os.getenv("ICEBERG_WAREHOUSE", "s3://market-data-iceberg")
 ICEBERG_TABLE = os.getenv("ICEBERG_TABLE", "market_data.ohlcv")
+GOLD_DAILY_RETURNS_TABLE = os.getenv(
+    "GOLD_DAILY_RETURNS_TABLE", "market_gold.daily_returns"
+)

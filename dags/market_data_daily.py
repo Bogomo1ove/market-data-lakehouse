@@ -98,4 +98,12 @@ with DAG(
             IcebergStorage().get_trading_dates,
         )
 
-    report_iceberg_completeness(refresh_iceberg())
+    @task(execution_timeout=timedelta(minutes=5))
+    def refresh_gold_daily_returns() -> None:
+        from app.analytics.daily_returns import refresh_daily_returns
+
+        refresh_daily_returns()
+
+    refreshed = refresh_iceberg()
+    report_iceberg_completeness(refreshed)
+    refreshed >> refresh_gold_daily_returns()
