@@ -2,12 +2,13 @@ from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 import pendulum
+from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG, Param, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 
 with DAG(
     dag_id="market_data_daily",
-    description="Refresh daily market data in Iceberg",
+    description="Refresh Iceberg Gold and build tested dbt analytics",
     start_date=pendulum.datetime(2026, 1, 1, tz="America/New_York"),
     schedule="0 20 * * 1-5",
     catchup=False,
@@ -106,4 +107,15 @@ with DAG(
 
     refreshed = refresh_iceberg()
     report_iceberg_completeness(refreshed)
-    refreshed >> refresh_gold_daily_returns()
+    gold_refreshed = refresh_gold_daily_returns()
+    dbt_analytics = BashOperator(
+        task_id="build_dbt_analytics",
+        bash_command=("exec /opt/airflow/dbt-venv/bin/python -m scripts.run_dbt build"),
+        cwd="/opt/airflow/project",
+        execution_timeout=timedelta(minutes=10),
+        retries=1,
+        retry_delay=timedelta(minutes=5),
+        skip_on_exit_code=None,
+        do_xcom_push=False,
+    )
+    refreshed >> gold_refreshed >> dbt_analytics

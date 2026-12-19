@@ -77,6 +77,9 @@ services:
       ICEBERG_WAREHOUSE: ${ICEBERG_WAREHOUSE:-s3://market-data-iceberg}
       ICEBERG_TABLE: ${ICEBERG_TABLE:-market_data.ohlcv}
       GOLD_DAILY_RETURNS_TABLE: ${GOLD_DAILY_RETURNS_TABLE:-market_gold.daily_returns}
+      DBT_DATABASE_PATH: /opt/airflow/state/dbt/analytics.duckdb
+      DBT_TARGET_PATH: /opt/airflow/state/dbt/target
+      DBT_LOG_PATH: /opt/airflow/state/dbt/logs
     ports:
       - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
     volumes:

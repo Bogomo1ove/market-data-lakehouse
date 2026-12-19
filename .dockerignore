@@ -1,5 +1,6 @@
 **
 !requirements.txt
+!requirements-dbt.txt
 !app/
 !app/**
 !dags/
@@ -7,5 +8,14 @@
 !scripts/
 !scripts/__init__.py
 !scripts/check_ohlcv_completeness.py
+!scripts/run_dbt.py
+!scripts/install_duckdb_extensions.py
+!dbt/
+!dbt/dbt_project.yml
+!dbt/profiles.yml
+!dbt/models/
+!dbt/models/**
+!dbt/tests/
+!dbt/tests/**
 **/__pycache__/
 **/*.pyc

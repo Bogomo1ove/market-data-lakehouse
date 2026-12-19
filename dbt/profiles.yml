@@ -3,7 +3,7 @@ market_data_lakehouse:
   outputs:
     local:
       type: duckdb
-      path: "{{ env_var('LAKEHOUSE_PROJECT_ROOT') }}/data/analytics.duckdb"
+      path: "{{ env_var('DBT_DATABASE_PATH') }}"
       schema: analytics
       threads: 1
       module_paths:

@@ -1,3 +1,4 @@
+import os
 import subprocess
 from collections import defaultdict
 from statistics import mean, stdev
@@ -9,7 +10,7 @@ from app.storage.iceberg_client import create_catalog
 
 
 @pytest.mark.integration
-def test_dbt_summary_matches_gold_and_preserves_source_snapshot():
+def test_dbt_summary_matches_gold_and_preserves_source_snapshot(tmp_path):
     duckdb = pytest.importorskip("duckdb")
     executable = config.BASE_DIR / ".venv" / "dbt" / "bin" / "python"
     if not executable.exists():
@@ -22,10 +23,17 @@ def test_dbt_summary_matches_gold_and_preserves_source_snapshot():
     for row in table.scan(snapshot_id=snapshot.snapshot_id).to_arrow().to_pylist():
         grouped[row["symbol"]].append(row)
     assert grouped
+    database_path = tmp_path / "analytics.duckdb"
 
     result = subprocess.run(
         [str(executable), "-m", "scripts.run_dbt", "build"],
         cwd=config.BASE_DIR,
+        env={
+            **os.environ,
+            "DBT_DATABASE_PATH": str(database_path),
+            "DBT_TARGET_PATH": str(tmp_path / "target"),
+            "DBT_LOG_PATH": str(tmp_path / "logs"),
+        },
         capture_output=True,
         text=True,
         timeout=180,
@@ -33,9 +41,7 @@ def test_dbt_summary_matches_gold_and_preserves_source_snapshot():
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
-    with duckdb.connect(
-        str(config.BASE_DIR / "data" / "analytics.duckdb"), read_only=True
-    ) as connection:
+    with duckdb.connect(str(database_path), read_only=True) as connection:
         actual = (
             connection.sql(
                 "SELECT * FROM analytics.analytics.symbol_return_summary "

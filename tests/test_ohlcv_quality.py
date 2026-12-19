@@ -52,6 +52,7 @@ def test_zero_volume_is_valid_and_duplicate_rows_are_counted(caplog):
 def test_pipeline_rejects_invalid_batch_and_writes_next_symbol(
     monkeypatch, caplog, backend
 ):
+    caplog.set_level(logging.INFO, logger=pipeline.__name__)
     client = Mock()
     client.get_time_series.side_effect = [
         {"values": [quote(), quote(volume=-1)]},
@@ -65,6 +66,7 @@ def test_pipeline_rejects_invalid_batch_and_writes_next_symbol(
         catalog = Mock()
         table = catalog.load_table.return_value
         table.schema.return_value.as_arrow.return_value = OHLCV_SCHEMA
+        table.upsert.return_value = Mock(rows_inserted=1, rows_updated=0)
         monkeypatch.setattr(iceberg_client, "create_catalog", lambda: catalog)
         monkeypatch.setattr(
             IcebergStorage, "get_latest_date", lambda self, symbol: None
