@@ -1,0 +1,15 @@
+market_data_lakehouse:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('LAKEHOUSE_PROJECT_ROOT') }}/data/analytics.duckdb"
+      schema: analytics
+      threads: 1
+      module_paths:
+        - "{{ env_var('LAKEHOUSE_PROJECT_ROOT') }}"
+      config_options:
+        extension_directory: "{{ env_var('DBT_EXTENSION_DIR') }}"
+        custom_extension_repository: https://extensions.duckdb.org
+      plugins:
+        - module: app.analytics.dbt_plugin

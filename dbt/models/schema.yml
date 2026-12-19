@@ -1,0 +1,37 @@
+version: 2
+models:
+  - name: symbol_return_summary
+    description: >
+      One row per symbol over all observed Gold history. Statistics use non-NULL
+      daily returns only. Counts describe stored observations, not calendar completeness.
+      Volatility is the sample standard deviation across available daily returns;
+      it is neither annualized nor a rolling 20-session metric. Rebuilt on each run.
+    columns:
+      - name: symbol
+        description: Instrument ticker; unique model key.
+        data_tests: [not_null, unique]
+      - name: first_session
+        description: First stored Gold session.
+        data_tests: [not_null]
+      - name: last_session
+        description: Last stored Gold session.
+        data_tests: [not_null]
+      - name: quote_count
+        description: Number of stored quotes, including those with NULL returns.
+        data_tests: [not_null]
+      - name: return_count
+        description: Number of non-NULL daily returns used in statistics.
+        data_tests: [not_null]
+      - name: missing_return_count
+        description: Number of stored quotes with NULL daily returns.
+        data_tests: [not_null]
+      - name: last_close
+        description: Closing price at last_session.
+      - name: mean_daily_return
+        description: Arithmetic mean of available daily returns, as a fraction.
+      - name: sample_daily_volatility
+        description: Sample standard deviation, as a fraction; NULL with fewer than two returns.
+      - name: min_daily_return
+        description: Minimum available daily return, as a fraction.
+      - name: max_daily_return
+        description: Maximum available daily return, as a fraction.

@@ -1,0 +1,48 @@
+version: 2
+unit_tests:
+  - name: summary_handles_null_and_insufficient_returns
+    description: NULL returns do not become zero; a single return has no sample deviation.
+    model: symbol_return_summary
+    given:
+      - input: source('gold', 'daily_returns')
+        rows:
+          - {symbol: AAPL, datetime: '2026-12-14', close: 100.0, daily_return: null}
+          - {symbol: AAPL, datetime: '2026-12-15', close: 110.0, daily_return: 0.1}
+          - {symbol: AAPL, datetime: '2026-12-16', close: 121.0, daily_return: 0.1}
+          - {symbol: MSFT, datetime: '2026-12-16', close: 200.0, daily_return: 0.2}
+          - {symbol: NVDA, datetime: '2026-12-16', close: 50.0, daily_return: null}
+    expect:
+      rows:
+        - symbol: AAPL
+          first_session: '2026-12-14'
+          last_session: '2026-12-16'
+          quote_count: 3
+          return_count: 2
+          missing_return_count: 1
+          last_close: 121.0
+          mean_daily_return: 0.1
+          sample_daily_volatility: 0.0
+          min_daily_return: 0.1
+          max_daily_return: 0.1
+        - symbol: MSFT
+          first_session: '2026-12-16'
+          last_session: '2026-12-16'
+          quote_count: 1
+          return_count: 1
+          missing_return_count: 0
+          last_close: 200.0
+          mean_daily_return: 0.2
+          sample_daily_volatility: null
+          min_daily_return: 0.2
+          max_daily_return: 0.2
+        - symbol: NVDA
+          first_session: '2026-12-16'
+          last_session: '2026-12-16'
+          quote_count: 1
+          return_count: 0
+          missing_return_count: 1
+          last_close: 50.0
+          mean_daily_return: null
+          sample_daily_volatility: null
+          min_daily_return: null
+          max_daily_return: null

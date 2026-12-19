@@ -1,0 +1,12 @@
+name: market_data_analytics
+version: '1.0.0'
+config-version: 2
+profile: market_data_lakehouse
+model-paths: [models]
+test-paths: [tests]
+models:
+  market_data_analytics:
+    +materialized: table
+    +persist_docs:
+      relation: true
+      columns: true

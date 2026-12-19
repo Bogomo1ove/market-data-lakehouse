@@ -17,3 +17,9 @@ data/
 .pytest_cache/
 
 AGENTS.md
+
+# dbt generated artifacts
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml

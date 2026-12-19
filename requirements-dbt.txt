@@ -1,0 +1,5 @@
+# Separate environment: python -m venv .venv/dbt
+duckdb==2.0.1
+python-dotenv==1.2.4
+dbt-core==1.11.17
+dbt-duckdb==1.12.0

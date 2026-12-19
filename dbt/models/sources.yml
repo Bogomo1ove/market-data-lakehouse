@@ -1,0 +1,19 @@
+version: 2
+sources:
+  - name: gold
+    description: Published daily returns in SeaweedFS Iceberg, attached read-only.
+    database: lakehouse
+    schema: "{{ env_var('DBT_GOLD_SCHEMA', 'market_gold') }}"
+    tables:
+      - name: daily_returns
+        identifier: "{{ env_var('DBT_GOLD_TABLE', 'daily_returns') }}"
+        description: One quote per symbol and completed XNAS session; returns may be NULL.
+        columns:
+          - name: symbol
+            data_tests: [not_null]
+          - name: datetime
+            data_tests: [not_null]
+          - name: close
+            description: Closing price for the session.
+          - name: daily_return
+            description: Close divided by the previous session close minus one; a fraction.
