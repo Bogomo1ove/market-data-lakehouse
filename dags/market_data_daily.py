@@ -79,6 +79,7 @@ with DAG(
                 end_date=end_date,
                 backend="iceberg",
                 archive_bronze=True,
+                airflow_run_id=context["dag_run"].run_id,
             )
         except ValueError as exc:
             raise AirflowFailException(str(exc)) from None

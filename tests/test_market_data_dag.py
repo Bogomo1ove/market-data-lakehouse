@@ -61,6 +61,7 @@ with patch.dict(health.python_callable.__globals__, get_current_context=lambda: 
     ctx["params"] = {"symbols": ["AAPL"], "start_date": None, "end_date": None}
     with patch("app.ingestion.pipeline.run_pipeline") as pipeline:
         window = dag.get_task("refresh_iceberg").python_callable()
+        assert pipeline.call_args.kwargs["airflow_run_id"] == run.run_id
         assert window["end"] == "2026-12-21"
         assert pipeline.call_args.kwargs["end_date"].isoformat() == window["end"]
 """

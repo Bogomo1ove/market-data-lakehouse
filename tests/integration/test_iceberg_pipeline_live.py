@@ -1,3 +1,5 @@
+import json
+import logging
 from datetime import date
 from unittest.mock import Mock, call
 from uuid import uuid4
@@ -9,7 +11,8 @@ from app.storage.iceberg_client import IcebergStorage
 
 
 @pytest.mark.integration
-def test_pipeline_inserts_corrects_and_replays_quotes(monkeypatch):
+def test_pipeline_inserts_corrects_and_replays_quotes(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="app.ingestion.metrics")
     identifier = f"market_data.ohlcv_pipeline_test_{uuid4().hex}"
     print(f"\nIsolated table: {identifier}", flush=True)
     storage = IcebergStorage(identifier)
@@ -101,3 +104,15 @@ def test_pipeline_inserts_corrects_and_replays_quotes(monkeypatch):
     with pytest.raises(ValueError, match="обязательные колонки"):
         storage.upsert([{"symbol": "AAPL", "datetime": "2026-12-09"}])
     assert storage.load_table().current_snapshot().snapshot_id == snapshot_id
+
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "app.ingestion.metrics"
+    ]
+    runs = [event for event in events if event["event"] == "pipeline_finished"]
+    assert [
+        (run["rows_received"], run["rows_inserted"], run["rows_updated"])
+        for run in runs
+    ] == [(1, 1, 0), (3, 1, 1), (3, 0, 0), (0, 0, 0)]
+    assert len({run["run_id"] for run in runs}) == 4

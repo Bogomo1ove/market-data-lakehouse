@@ -40,6 +40,7 @@ def test_failed_archive_blocks_only_affected_symbol(monkeypatch):
     client = Mock()
     client.get_time_series.return_value = {"values": [{"datetime": "2026-12-09"}]}
     iceberg = Mock()
+    iceberg.upsert.return_value = Mock(rows_inserted=1, rows_updated=0)
     iceberg.get_latest_date.return_value = None
     storage = Mock()
     storage.upload_object.side_effect = [OSError("write failed"), None]

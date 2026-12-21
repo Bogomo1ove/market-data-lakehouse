@@ -12,6 +12,7 @@ def test_backfill_uses_explicit_range_and_rejects_outside_rows(
 ):
     client = Mock()
     storage = Mock()
+    storage.upsert.return_value = Mock(rows_inserted=1, rows_updated=0)
     monkeypatch.setattr(pipeline, "TwelveDataClient", Mock(return_value=client))
     monkeypatch.setattr(pipeline, "IcebergStorage", Mock(return_value=storage))
     row = {"symbol": "AAPL", "datetime": returned_date}
