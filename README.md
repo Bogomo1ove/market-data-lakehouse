@@ -196,6 +196,26 @@ docker compose --profile kafka up -d --wait kafka
 
 Тест использует отдельные топик и группу. Он подаёт событие через тестовый WebSocket, записывает его в SeaweedFS, закрывает первый consumer до подтверждения и сверяет объект и позицию после повторного чтения.
 
+## Непрерывная интеграция (CI)
+
+[GitHub Actions](.github/workflows/ci.yml) запускает две независимые проверки при push, открытии и обновлении pull request. После появления workflow в основной ветке его можно запустить вручную через **Actions → CI → Run workflow**.
+
+- **Repository checks** отклоняет отслеживаемые файлы `.env` и `.env.*` на любой глубине, кроме `.env.example`. Gitleaks проверяет текущую копию проекта и скрывает найденные значения в журнале. Историю Git проверка не сканирует. Docker Compose проверяет конфигурацию всех профилей с тестовыми параметрами без запуска контейнеров.
+- **Python 3.12** устанавливает зависимости разработки и аналитики, проверяет их совместимость через `pip check`, запускает Ruff и unit-тесты, включая импорт DAG и SQL DuckDB. Рабочие ключи и запущенные сервисы не требуются. Интеграционные тесты, отдельные окружения dbt и Spark и развёртывание инфраструктуры в этот workflow не входят.
+
+Чтобы воспроизвести основные проверки из корня проекта в отдельном окружении, выполните команды ниже. При проверке Compose значения действуют только для одной команды.
+
+```bash
+python3.12 -m venv .venv/ci
+.venv/ci/bin/python -m pip install -r requirements-dev.txt -r requirements-analytics.txt
+.venv/ci/bin/python -m pip check
+.venv/ci/bin/python -m ruff check .
+.venv/ci/bin/python -m ruff format --check .
+.venv/ci/bin/python -m pytest -q --ignore=tests/integration
+S3_ACCESS_KEY=ci-access S3_SECRET_KEY=ci-secret S3_BUCKET=market-data-ci \
+  docker compose --env-file /dev/null --profile '*' config --quiet
+```
+
 ## Тесты
 
 Проверка стиля и форматирования всего проекта:
@@ -209,7 +229,7 @@ docker compose --profile kafka up -d --wait kafka
 .venv/bin/python -m pytest -q
 ```
 
-Unit-тесты подменяют API и S3; реальный ключ Twelve Data не требуется. Интеграционный тест по умолчанию пропускается.
+Unit-тесты подменяют API и S3; реальный ключ Twelve Data не требуется. Интеграционные тесты по умолчанию пропускаются.
 
 ```bash
 .venv/bin/python -m pytest tests/integration --run-integration -q -s --tb=no
