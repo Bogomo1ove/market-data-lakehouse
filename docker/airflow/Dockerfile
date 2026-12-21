@@ -18,6 +18,6 @@ COPY --chown=airflow:root scripts/__init__.py scripts/install_duckdb_extensions.
 RUN /opt/airflow/dbt-venv/bin/python -m scripts.install_duckdb_extensions
 
 COPY --chown=airflow:root app ./app
-COPY --chown=airflow:root scripts/__init__.py scripts/check_ohlcv_completeness.py scripts/run_dbt.py ./scripts/
+COPY --chown=airflow:root scripts/__init__.py scripts/check_ohlcv_completeness.py scripts/check_lakehouse_health.py scripts/run_dbt.py ./scripts/
 COPY --chown=airflow:root dbt ./dbt
 COPY --chown=airflow:root dags /opt/airflow/dags

@@ -8,6 +8,7 @@
 !scripts/
 !scripts/__init__.py
 !scripts/check_ohlcv_completeness.py
+!scripts/check_lakehouse_health.py
 !scripts/run_dbt.py
 !scripts/install_duckdb_extensions.py
 !dbt/

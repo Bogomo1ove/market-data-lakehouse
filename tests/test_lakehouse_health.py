@@ -124,3 +124,67 @@ def test_cli_writes_json(monkeypatch, tmp_path, capsys):
     assert build.call_args.args == (tmp_path / "run_results.json",)
     assert json.loads(output.read_text()) == report
     assert "dbt build: missing" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("scheduled", "lag", "dbt_status", "expected_error"),
+    [
+        (True, 0, "success", None),
+        (True, 1, "success", "gold/AAPL"),
+        (True, None, "success", "gold/AAPL"),
+        (False, 1, "success", None),
+        (False, 0, "missing", "dbt build: missing"),
+        (True, 0, "warning", None),
+        (True, 0, "failed", "dbt build: failed"),
+        (False, 0, "stale", "predate"),
+    ],
+)
+def test_airflow_health_policy(
+    monkeypatch, tmp_path, scheduled, lag, dbt_status, expected_error
+):
+    as_of = datetime(2026, 12, 19, 1, tzinfo=UTC)
+    report = {
+        "as_of": as_of.isoformat(),
+        "expected_session": "2026-12-18",
+        "layers": {
+            "gold": {
+                "AAPL": {
+                    "last_session": {0: "2026-12-18", 1: "2026-12-17", None: None}[lag],
+                    "lag_sessions": lag,
+                }
+            }
+        },
+        "lineage": {"matches_current_silver": False},
+        "dbt": {
+            "status": "success" if dbt_status == "stale" else dbt_status,
+            "generated_at": (
+                "2026-12-18T01:00:00Z"
+                if dbt_status == "stale"
+                else "2026-12-19T01:05:00Z"
+            ),
+        },
+    }
+    monkeypatch.setattr(health, "build_report", Mock(return_value=report))
+    output = tmp_path / "health" / "latest.json"
+
+    def check():
+        health.check_run(
+            dbt_path=tmp_path / "run_results.json",
+            output=output,
+            run_id="test-run",
+            started_at=as_of,
+            as_of=as_of,
+            scheduled=scheduled,
+        )
+
+    if expected_error:
+        with pytest.raises(ValueError, match=expected_error):
+            check()
+    else:
+        check()
+    saved = json.loads(output.read_text())["airflow"]
+    assert saved["run_id"] == "test-run"
+    assert bool(saved["errors"]) == bool(expected_error)
+    assert any("Gold source" in warning for warning in saved["warnings"])
+    if not scheduled and lag:
+        assert any("gold/AAPL" in warning for warning in saved["warnings"])

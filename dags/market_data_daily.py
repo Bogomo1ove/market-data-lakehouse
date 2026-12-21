@@ -66,7 +66,9 @@ with DAG(
                 report_start = start_date
             else:
                 start_date = None
-                run_at = context["data_interval_end"] or context["dag_run"].run_after
+                run_at = (
+                    context.get("data_interval_end") or context["dag_run"].run_after
+                )
                 end_date = run_at.astimezone(ZoneInfo("America/New_York")).date()
                 report_start = end_date - timedelta(days=OVERLAP_DAYS - 1)
             run_pipeline(
@@ -105,6 +107,28 @@ with DAG(
 
         refresh_daily_returns()
 
+    @task(execution_timeout=timedelta(minutes=3), do_xcom_push=False)
+    def check_lakehouse_health() -> None:
+        import os
+        from datetime import UTC, datetime
+        from pathlib import Path
+
+        from scripts.check_lakehouse_health import check_run
+
+        context = get_current_context()
+        run = context["dag_run"]
+        scheduled = run.run_type == "scheduled"
+        # Delayed scheduled runs must use the same cutoff as ingestion.
+        cutoff = context.get("data_interval_end") or run.run_after
+        check_run(
+            dbt_path=Path(os.environ["DBT_TARGET_PATH"]) / "run_results.json",
+            output=Path(os.environ["AIRFLOW_HOME"]) / "health" / "latest.json",
+            run_id=run.run_id,
+            started_at=run.start_date or run.run_after,
+            as_of=cutoff if scheduled else datetime.now(UTC),
+            scheduled=scheduled,
+        )
+
     refreshed = refresh_iceberg()
     report_iceberg_completeness(refreshed)
     gold_refreshed = refresh_gold_daily_returns()
@@ -118,4 +142,4 @@ with DAG(
         skip_on_exit_code=None,
         do_xcom_push=False,
     )
-    refreshed >> gold_refreshed >> dbt_analytics
+    refreshed >> gold_refreshed >> dbt_analytics >> check_lakehouse_health()

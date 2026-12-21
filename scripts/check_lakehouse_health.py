@@ -2,9 +2,11 @@
 
 import argparse
 import json
+import logging
 import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
 
 from pyiceberg.table import Table
@@ -136,6 +138,61 @@ def print_report(report: dict) -> None:
     print(f"dbt build: {dbt['status']} (generated: {dbt.get('generated_at', '-')})")
 
 
+def check_run(
+    *,
+    dbt_path: Path,
+    output: Path,
+    run_id: str,
+    started_at: datetime,
+    as_of: datetime,
+    scheduled: bool,
+) -> None:
+    report = build_report(dbt_path, as_of=as_of)
+    errors = []
+    warnings = []
+    for layer, symbols in report["layers"].items():
+        for symbol, values in symbols.items():
+            if values["lag_sessions"] != 0:
+                issues = errors if scheduled else warnings
+                issues.append(f"{layer}/{symbol}: missing {report['expected_session']}")
+    if report["lineage"]["matches_current_silver"] is not True:
+        warnings.append("Gold source differs from current Silver or is unknown")
+
+    dbt = report["dbt"]
+    if dbt["status"] not in {"success", "warning"}:
+        errors.append(f"dbt build: {dbt['status']}")
+    else:
+        if datetime.fromisoformat(dbt["generated_at"]) < started_at:
+            errors.append("dbt results predate this DAG run")
+        if dbt["status"] == "warning":
+            warnings.append("dbt build completed with warnings")
+
+    report["airflow"] = {
+        "run_id": run_id,
+        "scheduled": scheduled,
+        "started_at": started_at.isoformat(),
+        "errors": errors,
+        "warnings": warnings,
+    }
+    save_report(report, output)
+    for message in warnings:
+        logging.getLogger(__name__).warning("%s", message)
+    if errors:
+        raise ValueError("Lakehouse health check failed: " + ", ".join(errors))
+
+
+def save_report(report: dict, output: Path) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=output.parent, delete=False
+    ) as temporary:
+        temporary.write(json.dumps(report, indent=2) + "\n")
+        temporary.close()
+        Path(temporary.name).replace(output)
+    print_report(report)
+    print(f"Report: {output}")
+
+
 def main() -> None:
     target = Path(os.getenv("DBT_TARGET_PATH", config.BASE_DIR / "dbt" / "target"))
     parser = argparse.ArgumentParser(description=__doc__)
@@ -149,10 +206,7 @@ def main() -> None:
     if args.output.resolve() == args.dbt_results.resolve():
         parser.error("Report output must differ from dbt results")
     report = build_report(args.dbt_results, as_of=datetime.now(UTC))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print_report(report)
-    print(f"Report: {args.output}")
+    save_report(report, args.output)
 
 
 if __name__ == "__main__":
